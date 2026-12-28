@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"os"
@@ -143,6 +144,82 @@ func TestBuildEncryptWithoutAssist(t *testing.T) {
 	}
 	if ini := build(t, s, `{"arch":"amd64","server_name":"x","gateway_url":"http://a"}`)["aradgate/aradgate_assist.ini"]; !strings.Contains(ini, "enabled=1\r\n") {
 		t.Errorf("assist features are off:\n%s", ini)
+	}
+}
+
+func TestGameHostValidation(t *testing.T) {
+	s, _ := newService(t)
+	label := strings.Repeat("a", 63)
+	longest := strings.Repeat(label+".", 3) + strings.Repeat("a", 61)
+	for in, want := range map[string]string{
+		"": "", "  ": "", "203.0.113.10": "203.0.113.10", "game.example.com": "game.example.com", " Game.Example.com. ": "Game.Example.com",
+		"localhost": "localhost", "3com.example": "3com.example", "xn--fiq228c.example": "xn--fiq228c.example", label + ".tw": label + ".tw", longest: longest,
+	} {
+		patch, _ := json.Marshal(map[string]string{"game_host": in})
+		if c, err := s.UpdateConfig(context.Background(), patch); err != nil || c.GameHost != want {
+			t.Errorf("%q: %q %v", in, c.GameHost, err)
+		}
+	}
+	for _, in := range []string{
+		"http://game.example.com", "//game.example.com", "game.example.com:7001", "203.0.113.10:7001", "game.example.com/x", "game example.com",
+		"game.example.com\r\nenabled=1", "game.example.com;x", "start.dnf.tw", "START.dnf.TW.", "-a.example", "a-.example", "a..example", ".example",
+		"a.example..", "a_b.example", "阿拉德.example", "::1", "[::1]", "::ffff:203.0.113.10", "203.0.113.256", "203.0.113", "7001",
+		label + "a.tw", longest + "a",
+	} {
+		patch, _ := json.Marshal(map[string]string{"game_host": in})
+		if _, err := s.UpdateConfig(context.Background(), patch); apperr.Code(err) != "INVALID_REQUEST" {
+			t.Errorf("%q was accepted: %v", in, err)
+		}
+	}
+}
+
+func TestBuildGameHost(t *testing.T) {
+	s, bins := newService(t)
+	_ = os.WriteFile(filepath.Join(bins, "aradgate-launcher-windows-amd64.exe"), []byte("MZ"), 0o600)
+	const plain = `{"arch":"amd64","server_name":"x","gateway_url":"http://a","include_assist":false`
+	host := "game.example.com"
+	for _, assist := range []bool{false, true} {
+		req := BuildRequest{Arch: "amd64", ServerName: "x", GatewayURL: "http://a", IncludeAssist: &assist, GameHost: &host}
+		_, err := s.Prepare(context.Background(), req)
+		var e *apperr.Error
+		if !errors.As(err, &e) || e.Code != "ASSIST_BINARY_MISSING" || e.Status != 503 {
+			t.Errorf("assist %v: a package that cannot redirect was built: %v", assist, err)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(bins, "ijl15-x86.dll"), []byte("MZdll"), 0o600)
+
+	const network = "\r\n\r\n[network]\r\ngame_host=game.example.com\r\n"
+	check := func(files map[string]string, enabled string) {
+		t.Helper()
+		expectFiles(t, files, "aradgate-launcher.exe", "aradgate/launcher.json", "aradgate/aradgate_assist.ini", "aradgate/assist_x86.dll")
+		ini := files["aradgate/aradgate_assist.ini"]
+		if !strings.HasPrefix(ini, "[general]\r\nenabled="+enabled+"\r\n") || !strings.HasSuffix(ini, network) || strings.Count(ini, "\n") != strings.Count(ini, "\r\n") {
+			t.Errorf("unexpected ini:\n%q", ini)
+		}
+		if cfg := files["aradgate/launcher.json"]; !strings.Contains(cfg, `"game_host": "game.example.com"`) {
+			t.Error(cfg)
+		}
+	}
+	files := build(t, s, plain+`,"game_host":" game.example.com. "}`)
+	check(files, "0")
+	if strings.Contains(files["aradgate/aradgate_assist.ini"], "skip_room=1") {
+		t.Error("assist features are on")
+	}
+
+	if _, err := s.UpdateConfig(context.Background(), []byte(`{"game_host":"game.example.com"}`)); err != nil {
+		t.Fatal(err)
+	}
+	check(build(t, s, plain+`}`), "0")
+	check(build(t, s, `{"arch":"amd64","server_name":"x","gateway_url":"http://a"}`), "1")
+
+	files = build(t, s, plain+`,"game_host":""}`)
+	expectFiles(t, files, "aradgate-launcher.exe", "aradgate/launcher.json")
+	if cfg := files["aradgate/launcher.json"]; !strings.Contains(cfg, `"game_host": ""`) {
+		t.Error(cfg)
+	}
+	files = build(t, s, `{"arch":"amd64","server_name":"x","gateway_url":"http://a","game_host":""}`)
+	if strings.Contains(files["aradgate/aradgate_assist.ini"], "[network]") {
+		t.Error("an empty game_host was written")
 	}
 }
 

@@ -261,6 +261,11 @@
 .field label {
   font-weight: 500;
 }
+.input-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
 .field-hint,
 .field-error {
   font-size: 12.5px;

@@ -22,7 +22,7 @@ func (s *Server) gatewayConfig(w http.ResponseWriter, r *http.Request) error {
 	}
 	pvfHash, pvfSize := s.expectedPVF(r.Context(), c.PVFProtection)
 	return writeJSON(w, http.StatusOK, map[string]any{
-		"server_name": c.ServerName, "announcement": announcement, "announcement_enabled": c.AnnouncementEnabled,
+		"server_name": c.ServerName, "game_host": c.GameHost, "announcement": announcement, "announcement_enabled": c.AnnouncementEnabled,
 		"channels": c.Channels, "hot_update_enabled": c.HotUpdateEnabled,
 		"assist_enabled": c.IncludeAssist, "assist_defaults": c.AssistDefaults,
 		"publickey_fingerprint": s.gateway.Keys().Info().Fingerprint, "version": Version,

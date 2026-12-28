@@ -310,7 +310,7 @@ func (s *Server) launcherConfigUpdate(w http.ResponseWriter, r *http.Request) er
 		err = s.ensurePVFKey(r)
 	}
 	s.record(r, "ops", "launcher.config", c.ServerName, map[string]any{
-		"gateway_url": c.GatewayURL, "hot_update_enabled": c.HotUpdateEnabled, "hot_update_pvf": c.HotUpdatePVF, "include_assist": c.IncludeAssist,
+		"gateway_url": c.GatewayURL, "game_host": c.GameHost, "hot_update_enabled": c.HotUpdateEnabled, "hot_update_pvf": c.HotUpdatePVF, "include_assist": c.IncludeAssist,
 		"include_publickey": c.IncludePublicKey, "launcher_exe_name": c.LauncherExeName, "pvf_protection": c.PVFProtection,
 	}, err)
 	if err != nil {
@@ -326,7 +326,7 @@ func (s *Server) launcherBuild(w http.ResponseWriter, r *http.Request) error {
 	}
 	pkg, err := s.launcher.Prepare(r.Context(), req)
 	s.record(r, "ops", "launcher.build", req.Arch, map[string]any{
-		"server_name": req.ServerName, "gateway_url": req.GatewayURL, "hot_update_enabled": req.HotUpdateEnabled,
+		"server_name": req.ServerName, "gateway_url": req.GatewayURL, "game_host": req.GameHost, "hot_update_enabled": req.HotUpdateEnabled,
 		"include_publickey": req.IncludePublicKey, "launcher_exe_name": req.LauncherExeName, "pvf_protection": req.PVFProtection,
 	}, err)
 	if err != nil {

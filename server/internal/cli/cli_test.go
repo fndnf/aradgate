@@ -838,6 +838,16 @@ func TestLauncherBuild(t *testing.T) {
 	if got := compact(m.last(t).body); got != `{"arch":"arm64","gateway_url":"http://gate.example.com:8080","hot_update_enabled":true,"include_assist":true,"include_publickey":true,"launcher_exe_name":"Play.exe","pvf_protection":"encrypt","server_name":"Saved"}` {
 		t.Error(got)
 	}
+	for flag, want := range map[string]string{"--game-host=": "", "--game-host=game.example.com": "game.example.com"} {
+		h.run(ExitOK, "launcher", "build", "--arch", "arm64", "--out", out, flag)
+		if got := compact(m.last(t).body); !strings.Contains(got, `"game_host":"`+want+`"`) {
+			t.Errorf("%s: %s", flag, got)
+		}
+	}
+	h.run(ExitOK, "launcher", "build", "--arch", "arm64", "--out", out, "--game-host", "game.example.com")
+	if got := compact(m.last(t).body); got != `{"arch":"arm64","game_host":"game.example.com","gateway_url":"http://gate.example.com:8080","hot_update_enabled":true,"include_assist":true,"server_name":"Saved"}` {
+		t.Error(got)
+	}
 	broken = true
 	h.run(ExitError, "launcher", "build", "--arch", "amd64", "--out", out)
 	if got, _ := os.ReadFile(out); !bytes.Equal(got, archive.Bytes()) {
@@ -901,6 +911,7 @@ func TestHelpAllAndGroupFlagSynopses(t *testing.T) {
 			"--cera",
 			"aradgate launcher build",
 			"--include-publickey",
+			"--game-host",
 		} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("%v missing %q", args, want)

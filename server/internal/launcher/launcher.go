@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -34,6 +35,8 @@ const (
 	maxExeName     = 64
 	clientDir      = "aradgate/"
 	assistBinary   = "ijl15-x86.dll"
+	gameLoginHost  = "start.dnf.tw"
+	maxHostname    = 253
 )
 
 type AssistDefaults struct {
@@ -59,6 +62,7 @@ type ChannelEntry struct {
 type Config struct {
 	ServerName          string         `json:"server_name"`
 	GatewayURL          string         `json:"gateway_url"`
+	GameHost            string         `json:"game_host"`
 	Announcement        string         `json:"announcement"`
 	AnnouncementEnabled bool           `json:"announcement_enabled"`
 	HotUpdateEnabled    bool           `json:"hot_update_enabled"`
@@ -91,6 +95,13 @@ func (c *Config) validate() error {
 	u, err := url.Parse(c.GatewayURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return apperr.BadRequest("gateway_url must be an http(s) URL such as http://gate.example.com:8080")
+	}
+	c.GameHost = strings.TrimSuffix(strings.TrimSpace(c.GameHost), ".")
+	if strings.EqualFold(c.GameHost, gameLoginHost) {
+		return apperr.BadRequest("game_host must not be " + gameLoginHost + ", the name being redirected")
+	}
+	if c.GameHost != "" && !validGameHost(c.GameHost) {
+		return apperr.BadRequest("game_host must be a plain host name or IPv4 address such as game.example.com, without scheme, port or path")
 	}
 	if len(c.Announcement) > 16<<10 {
 		return apperr.BadRequest("announcement is too long")
@@ -142,6 +153,18 @@ func validExeName(name string) bool {
 	return strings.Trim(base, ".") != "" && !windowsReservedNames.MatchString(strings.TrimSpace(device))
 }
 
+var (
+	hostnamePattern = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.|$))+$`)
+	numericTLD      = regexp.MustCompile(`(^|\.)[0-9]+$`)
+)
+
+func validGameHost(host string) bool {
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Is4()
+	}
+	return len(host) <= maxHostname && !strings.HasSuffix(host, ".") && hostnamePattern.MatchString(host) && !numericTLD.MatchString(host)
+}
+
 type Service struct {
 	mu        sync.Mutex
 	store     *sqlite.Store
@@ -180,6 +203,7 @@ type BuildRequest struct {
 	Arch             string          `json:"arch"`
 	ServerName       string          `json:"server_name"`
 	GatewayURL       string          `json:"gateway_url"`
+	GameHost         *string         `json:"game_host"`
 	Announcement     *string         `json:"announcement"`
 	HotUpdateEnabled bool            `json:"hot_update_enabled"`
 	IncludeAssist    *bool           `json:"include_assist"`
@@ -193,6 +217,7 @@ type clientConfig struct {
 	Version             int            `json:"version"`
 	ServerName          string         `json:"server_name"`
 	GatewayURL          string         `json:"gateway_url"`
+	GameHost            string         `json:"game_host"`
 	Announcement        string         `json:"announcement"`
 	AnnouncementEnabled bool           `json:"announcement_enabled"`
 	HotUpdateEnabled    bool           `json:"hot_update_enabled"`
@@ -230,6 +255,9 @@ func (s *Service) Prepare(ctx context.Context, req BuildRequest) (*Package, erro
 		return nil, err
 	}
 	c.ServerName, c.GatewayURL, c.HotUpdateEnabled = req.ServerName, req.GatewayURL, req.HotUpdateEnabled
+	if req.GameHost != nil {
+		c.GameHost = *req.GameHost
+	}
 	if req.Announcement != nil {
 		c.Announcement = *req.Announcement
 	}
@@ -274,7 +302,7 @@ func (s *Service) collect(pkg *Package, c Config, arch string) error {
 	pkg.entries = append(pkg.entries, zipEntry{name: c.LauncherExeName, file: exe})
 
 	launcherJSON, err := json.MarshalIndent(clientConfig{
-		Version: 1, ServerName: c.ServerName, GatewayURL: c.GatewayURL,
+		Version: 1, ServerName: c.ServerName, GatewayURL: c.GatewayURL, GameHost: c.GameHost,
 		Announcement: c.Announcement, AnnouncementEnabled: c.AnnouncementEnabled,
 		HotUpdateEnabled: c.HotUpdateEnabled, AssistEnabled: c.IncludeAssist,
 		DNFExecutable: c.DNFExecutable, PVFProtection: c.PVFProtection, Channels: c.Channels,
@@ -284,20 +312,21 @@ func (s *Service) collect(pkg *Package, c Config, arch string) error {
 	}
 	pkg.entries = append(pkg.entries, zipEntry{name: clientDir + "launcher.json", data: append(launcherJSON, '\n')})
 
-	if encrypted := c.PVFProtection == PVFEncrypt; c.IncludeAssist || encrypted {
+	dllRequired := c.PVFProtection == PVFEncrypt || c.GameHost != ""
+	if c.IncludeAssist || dllRequired {
 		var features AssistDefaults
 		if c.IncludeAssist {
 			features = c.AssistDefaults
 		}
-		pkg.entries = append(pkg.entries, zipEntry{name: clientDir + "aradgate_assist.ini", data: []byte(assistINI(features))})
+		pkg.entries = append(pkg.entries, zipEntry{name: clientDir + "aradgate_assist.ini", data: []byte(assistINI(features, c.GameHost))})
 		dll, err := os.Open(filepath.Join(s.binsDir, assistBinary))
 		switch {
 		case err == nil:
 			pkg.entries = append(pkg.entries, zipEntry{name: clientDir + "assist_x86.dll", file: dll})
 		case !errors.Is(err, os.ErrNotExist):
 			return err
-		case encrypted:
-			return apperr.New(503, "ASSIST_BINARY_MISSING", assistBinary+" is not bundled with this server build, so clients could not read an encrypted PVF")
+		case dllRequired:
+			return apperr.New(503, "ASSIST_BINARY_MISSING", assistBinary+" is not bundled with this server build, so clients could not read an encrypted PVF or redirect to game_host")
 		}
 	}
 	if c.IncludePublicKey {
@@ -328,7 +357,7 @@ func (p *Package) WriteZIP(w io.Writer) error {
 	return zw.Close()
 }
 
-func assistINI(a AssistDefaults) string {
+func assistINI(a AssistDefaults, gameHost string) string {
 	b := func(v bool) int {
 		if v {
 			return 1
@@ -362,5 +391,8 @@ auto_pickup_toggle=118
 ; skip_room uses ALT + Arrow keys (Up/Down/Left/Right) inside dungeon
 `, b(a.Enabled), b(a.AllowHotkeys), b(a.SkipRoom), b(a.AutoPickup), b(a.OpenWarehouse), b(a.RepairAll),
 		b(a.RepairEquipped), b(a.Disassemble), b(a.Sell), b(a.EpicNoConfirm), b(a.SSSRating))
+	if gameHost != "" {
+		ini += "\n[network]\ngame_host=" + gameHost + "\n"
+	}
 	return strings.ReplaceAll(ini, "\n", "\r\n")
 }

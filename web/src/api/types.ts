@@ -176,6 +176,7 @@ export type AssistDefaults = Record<AssistKey, boolean>;
 export interface LauncherConfig {
   server_name: string;
   gateway_url: string;
+  game_host: string;
   announcement: string;
   hot_update_enabled: boolean;
   include_assist: boolean;

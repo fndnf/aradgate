@@ -1,0 +1,20 @@
+{$ARADGATE_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+	}
+
+	reverse_proxy aradgate:8080 {
+		# Disable response buffering so Docker SSE channel logs stream in real time.
+		flush_interval -1
+
+		# Allow long-running multi-hundred-MB Script.pvf uploads and hot-update downloads.
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+}

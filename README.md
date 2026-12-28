@@ -13,7 +13,8 @@
   - 账号密码 + RFC 6238 TOTP（2FA）强鉴权，支持宿主机紧急重置 `reset-totp`；
   - `Script.pvf` 流式上传、版本归档、原子部署、一键回滚与实时 Docker 频道重启/SSE 日志流（同时兼容「同容器 DB」与「外部独立 DB」双拓扑）；
   - **可选三档客户端 PVF 保护**：默认不加密（`none`），按需开启启动完整性校验（`verify`）或透明 ChaCha20 流式加密（`encrypt`，服务端始终保留明文，客户端登录时内存下发密钥由开源 `ijl15.dll` 无感解密）；
-  - **纯净登录器一键打包**：镜像内置交叉编译的 Windows x64 / ARM64 原生登录器，默认不暴露 `publickey.pem`（登录时静默拉取并隐藏）、配置与内辅收口至 `aradgate/` 子目录、自动无损备份原版 `ijl15.dll` 为 `ijl15_orig.dll`；
+  - **纯净登录器一键打包（免改 `hosts`）**：镜像内置交叉编译的 Windows x64 / ARM64 原生登录器，默认不暴露 `publickey.pem`（登录时静默拉取并隐藏）、配置与内辅收口至 `aradgate/` 子目录、自动无损备份原版 `ijl15.dll` 为 `ijl15_orig.dll`；配置 `game_host` 后可在进程内透明重定向 `start.dnf.tw` 到自定义域名/IP，玩家无需手动修改系统 `hosts`；
+  - **开箱即用 Caddy 自动 HTTPS**：提供 [docker/docker-compose.caddy.yml](./docker/docker-compose.caddy.yml) 与 [docker/Caddyfile](./docker/Caddyfile)，填上域名即可自动签发证书并安全反代 Web、SSE 日志流与大文件 PVF 上传；
   - 可选非阻塞热更新（默认关闭，秒进登录界面）。
 - **完整 Web GM 后台 + CDK 礼包系统**：
   - 本地直读 `Script.pvf` 构建 SQLite FTS5 物品代码索引（无需重复上传）；

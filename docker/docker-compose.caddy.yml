@@ -1,0 +1,28 @@
+services:
+  aradgate:
+    ports: !reset []
+    environment:
+      ARADGATE_PUBLIC_URL: https://${ARADGATE_DOMAIN}
+      ARADGATE_TRUST_PROXY: "true"
+      ARADGATE_COOKIE_SECURE: "true"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: aradgate-caddy
+    restart: unless-stopped
+    depends_on:
+      - aradgate
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ARADGATE_DOMAIN: ${ARADGATE_DOMAIN:?set ARADGATE_DOMAIN in .env, e.g. gate.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

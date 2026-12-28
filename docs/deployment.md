@@ -57,19 +57,54 @@ GAME_DATA_DIR=/path/to/game/data docker compose -f docker/docker-compose.yml up 
 
 ---
 
-## 2. 客户端目录结构、自动接管与可选 PVF 保护
+## 2. 域名 + Caddy 自动 HTTPS 部署（生产外网推荐）
 
-### 2.1 纯净 ZIP 结构（v1.1+）
+外网开服或给外部玩家使用时，推荐用仓库自带的 Caddy 编排叠加文件，**零手配证书**即可开启自动 HTTPS（Let's Encrypt / ZeroSSL），并隐藏原始 `8080` 明文端口：
+
+### 2.1 DNS 与防火墙准备
+1. 将你的网关域名（如 `gate.example.com`）的 **A / AAAA 记录**解析到服务器公网 IP。
+2. 若使用 **Cloudflare** 等 CDN：
+   - 网关 HTTP/HTTPS（`gate.example.com`）可开代理（小黄云），或直接纯 DNS（灰云）；
+   - **游戏频道 TCP/UDP 端口（如 `7001`、`7300`、`30012`、`30056`）不能走 CDN 代理**——若网关走了 CDN，请另配一条纯 DNS 灰云记录（如 `game.example.com`）或直接填游戏服 IP 作为「游戏服地址（`game_host`）」。
+3. 放行服务器防火墙入站 `80/tcp`、`443/tcp`、`443/udp`（供 Caddy 自动申请与续期 TLS 证书）。
+
+### 2.2 一键启动（Docker Compose Overlay）
+在 `.env` 中配置你的域名：
+```dotenv
+ARADGATE_DOMAIN=gate.example.com
+```
+
+使用主编排 + Caddy 叠加文件一起启动：
+```bash
+GAME_DATA_DIR=/path/to/game/data docker compose \
+  -f docker/docker-compose.yml \
+  -f docker/docker-compose.caddy.yml \
+  up -d --build
+```
+
+叠加文件 [docker-compose.caddy.yml](../docker/docker-compose.caddy.yml) 与 [Caddyfile](../docker/Caddyfile) 会自动完成：
+- 关闭宿主机 `8080` 端口暴露，仅由 `aradgate-caddy` 在 Docker 内网反代 `aradgate:8080`；
+- 自动向 `aradgate` 注入 `ARADGATE_PUBLIC_URL=https://${ARADGATE_DOMAIN}`、`ARADGATE_TRUST_PROXY=true`、`ARADGATE_COOKIE_SECURE=true`；
+- 对 `/api/v1/ops/channel/logs` 实时 SSE 日志关闭响应缓冲（`flush_interval -1`），且放开大文件 `Script.pvf` 上传超时限制。
+
+启动后直接访问 `https://gate.example.com`（后台）与 `https://gate.example.com/redeem`（玩家兑换页）。
+
+---
+
+## 3. 客户端目录结构、免改 hosts 与可选 PVF 保护
+
+### 3.1 纯净 ZIP 结构（v1.1+）
 默认打包的客户端 ZIP 仅包含：
 - `<自定义登录器名>.exe`（默认 `aradgate-launcher.exe`，位于客户端根目录）
-- `aradgate/launcher.json`（网关地址、公告与运行参数）
-- `aradgate/aradgate_assist.ini` 与 `aradgate/assist_x86.dll`（启用内辅或 PVF 透明加密时自动附带）
+- `aradgate/launcher.json`（网关地址、游戏服地址、公告与运行参数）
+- `aradgate/aradgate_assist.ini` 与 `aradgate/assist_x86.dll`（启用内辅、PVF 透明加密或「免改 hosts 游戏服重定向」时自动附带）
 
 特性说明：
+- **玩家免改 `hosts`（内置进程级域名重定向）**：在后台「登录器打包」填写 **游戏服地址（`game_host`）**（可填域名如 `game.example.com` 或 IPv4，也可一键填入网关主机名）。开源 `ijl15.dll` 在 `DNF.exe` 进程内通过标准 Winsock IAT Hook 把 `start.dnf.tw` 透明重定向到 `game_host`，**不碰系统 `hosts` 文件、无需管理员权限、不触发杀软误报**，动态 DDNS 域名同样实时生效。
 - **默认不暴露 `publickey.pem`**：登录器首次登录时自动从网关静默拉取并写入隐藏属性 `publickey.pem`（如离线分发需要，可在打包页手动勾选「包含 publickey.pem」）。
-- **自动无损接管 `ijl15.dll`**：无需玩家手工重命名文件。启动游戏前，登录器会自动检测客户端原有的官方 Intel `ijl15.dll` 并备份为 `ijl15_orig.dll`，再部署代理 `ijl15.dll`；若关闭内辅且未开启 PVF 加密，会自动从 `ijl15_orig.dll` 无损还原。
+- **自动无损接管 `ijl15.dll`**：无需玩家手工重命名文件。启动游戏前，登录器会自动检测客户端原有的官方 Intel `ijl15.dll` 并备份为 `ijl15_orig.dll`，再部署代理 `ijl15.dll`；若关闭内辅且未开启 PVF 加密或免改 hosts，会自动从 `ijl15_orig.dll` 无损还原。
 
-### 2.2 可选三档 PVF 保护
+### 3.2 可选三档 PVF 保护
 在「运维中心 → PVF 发布与回滚 → 客户端 PVF 保护」中可按需切换：
 - **`none`（默认）**：直读明文 `Script.pvf`，零侵入。
 - **`verify`**：登录器启动游戏前校验本地 `Script.pvf` 的大小与 SHA-256，防止本地魔改。
@@ -77,7 +112,7 @@ GAME_DATA_DIR=/path/to/game/data docker compose -f docker/docker-compose.yml up 
 
 ---
 
-## 3. CDK 礼包兑换
+## 4. CDK 礼包兑换
 
 - **后台管理**：在 Web GM 后台「CDK 礼包」（`/gm/cdk`）创建单码或通用码批次，支持物品（含强化/红字增幅/锻造/附魔/时装/宠物）、金币、点券与代币组合奖励，支持批量生成、TXT/CSV 导出、单码作废与兑换流水追踪。
 - **玩家兑换入口**：
@@ -86,7 +121,7 @@ GAME_DATA_DIR=/path/to/game/data docker compose -f docker/docker-compose.yml up 
 
 ---
 
-## 4. 验证器丢失紧急恢复
+## 5. 验证器丢失紧急恢复
 
 若管理员更换手机或丢失 TOTP 验证器，请在宿主机通过容器 CLI 重置（不提供公网免密重置接口）：
 
@@ -98,9 +133,9 @@ docker exec -it aradgate aradgate-server reset-totp --username admin
 
 ---
 
-## 5. CLI 与 AI Agent Skill 接入
+## 6. CLI 与 AI Agent Skill 接入
 
-### 5.1 交互式浏览器跳转登录（推荐）
+### 6.1 交互式浏览器跳转登录（推荐）
 ```bash
 aradgate login http://your-server-host:8080
 ```
@@ -108,7 +143,7 @@ aradgate login http://your-server-host:8080
 - 在浏览器通过 **账号 + 密码 + TOTP** 登录，核对确认码并勾选权限域（Scopes）与有效期后点击批准（登录超过 10 分钟时需再输入一枚动态码）。
 - 凭证自动以 `0600` 权限保存到 `~/.config/aradgate/config.json`，支持 `--profile` 管理多套环境，并可在 Web 后台「API Token 与已授权设备」中随时一键吊销。
 
-### 5.2 无头自动化 / `PvfForge` 推送
+### 6.2 无头自动化 / `PvfForge` 推送
 在 Web 后台（经 TOTP 二次验证）签发带 `ops:pvf` 或对应权限的 API Token 后，通过环境变量使用：
 ```bash
 export ARADGATE_URL=http://your-server-host:8080
@@ -116,5 +151,5 @@ export ARADGATE_TOKEN=ag_pat_...
 aradgate status --json
 ```
 
-### 5.3 给 AI Agent 装载 Skill
+### 6.3 给 AI Agent 装载 Skill
 将仓库中的 `skills/aradgate/SKILL.md` 放入你的 Agent Skill 目录，Agent 即可按内置安全 SOP（先 `item search` 查准物品 ID、尊重离线写库保护、默认过滤假人、破坏性操作先 `--dry-run` 再确认）执行 GM、CDK 与运维任务。

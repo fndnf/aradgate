@@ -129,6 +129,7 @@ components:
         include_assist: { type: boolean, default: true }
         include_publickey: { type: boolean, default: false, description: "Default false; launcher auto-syncs publickey.pem on login" }
         launcher_exe_name: { type: string, default: "aradgate-launcher.exe", description: "Custom plain .exe filename inside the ZIP root" }
+        game_host: { type: string, default: "", description: "Optional game server domain or IPv4; redirects start.dnf.tw in-process so players never edit hosts" }
         pvf_protection:
           type: string
           enum: [none, verify, encrypt]

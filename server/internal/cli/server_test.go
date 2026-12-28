@@ -139,6 +139,14 @@ func TestAgainstRealServer(t *testing.T) {
 		t.Errorf("launcher.json %v %v", lc, err)
 	}
 
+	plaintext := filepath.Join(dir, "plain.pvf")
+	if v := h.json(ExitOK, "pvf", "download", "live", "-o", plaintext); v["version_id"] != "live" {
+		t.Errorf("download %v", v)
+	}
+	if raw, _ := os.ReadFile(plaintext); string(raw) != live() {
+		t.Errorf("downloaded %d bytes", len(raw))
+	}
+
 	if v := h.json(ExitOK, "ops", "pvf", "protection", "get"); v["mode"] != "none" || v["has_key"] != false {
 		t.Errorf("protection %v", v)
 	}

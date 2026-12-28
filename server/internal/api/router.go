@@ -181,6 +181,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	scoped("PUT /api/v1/ops/rsa", s.rsaUpdate, auth.ScopeOpsLauncher)
 	scoped("GET /api/v1/ops/pvf/versions", s.pvfList, auth.ScopeOpsPVF)
 	scoped("POST /api/v1/ops/pvf/versions", s.pvfUpload, auth.ScopeOpsPVF)
+	scoped("GET /api/v1/ops/pvf/versions/{id}/download", s.pvfDownload, auth.ScopeOpsPVF)
 	scoped("POST /api/v1/ops/pvf/versions/{id}/deploy", s.pvfDeploy("deploy"), auth.ScopeOpsPVF)
 	scoped("POST /api/v1/ops/pvf/versions/{id}/rollback", s.pvfDeploy("rollback"), auth.ScopeOpsPVF)
 	scoped("GET /api/v1/ops/pvf/protection", s.pvfProtectionStatus, auth.ScopeOpsPVF)

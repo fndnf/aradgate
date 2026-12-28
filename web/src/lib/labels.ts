@@ -3,7 +3,7 @@ import type { AssistKey, PvfProtectionMode, Scope } from "../api/types";
 export const SCOPE_LABELS: Record<Scope, { name: string; detail: string }> = {
   "gm:read": { name: "GM 查询", detail: "查看账号、角色、物品、邮件和背包" },
   "gm:write": { name: "GM 修改", detail: "修改账号与角色、充值、发送邮件、编辑背包" },
-  "ops:pvf": { name: "PVF 发布", detail: "上传、部署和回滚 Script.pvf" },
+  "ops:pvf": { name: "PVF 发布", detail: "上传、下载、部署和回滚 Script.pvf" },
   "ops:channel": { name: "频道控制", detail: "查看状态、重启频道、读取日志" },
   "ops:launcher": { name: "登录器", detail: "修改登录器配置、生成安装包、管理密钥" },
   "bot:manage": { name: "假人管理", detail: "假人配置、批量上下线、喊话" },

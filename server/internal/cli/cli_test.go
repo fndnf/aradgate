@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -184,7 +186,7 @@ func TestUsageErrors(t *testing.T) {
 		"gm cdk create --name x", "gm cdk create --cera 1", "gm cdk create --name x --cera 1 --code A", "gm cdk create --name x --cera 1 --mode shared --count 2",
 		"gm cdk create --name x --item 1:0", "gm cdk create --name x --item 1:1:gold_only", "gm cdk create --name x --item a", "gm cdk create --name x --cera 1 --expires tomorrow",
 		"gm cdk generate 1", "gm cdk export 1 --format pdf", "gm cdk redemptions --uid 0", "ops pvf protection set", "ops pvf protection export",
-		"launcher build --arch amd64 --out a.zip --pvf-protection x", "channel logs --tail -1", "pvf upload missing.pvf", "--profile= status", "--url ftp://x status",
+		"launcher build --arch amd64 --out a.zip --pvf-protection x", "channel logs --tail -1", "pvf upload missing.pvf", "pvf download live", "pvf download --out x", "--profile= status", "--url ftp://x status",
 	} {
 		code, stdout, stderr := h.runContext(context.Background(), strings.Fields(line)...)
 		if code != ExitUsage || stdout != "" || !strings.HasPrefix(stderr, "error: ") {
@@ -905,6 +907,7 @@ func TestHelpAllAndGroupFlagSynopses(t *testing.T) {
 		}
 		for _, want := range []string{
 			"aradgate pvf deploy <version_id>",
+			"aradgate pvf download <version_id|live>",
 			"aradgate pvf protection set",
 			"--mode",
 			"aradgate cdk create",
@@ -921,5 +924,60 @@ func TestHelpAllAndGroupFlagSynopses(t *testing.T) {
 	stdout, _ := h.run(ExitOK, "cdk", "--help")
 	if !strings.Contains(stdout, "--cera") || !strings.Contains(stdout, "--format") {
 		t.Errorf("cdk --help missing inline leaf flags:\n%s", stdout)
+	}
+}
+
+func TestPVFDownload(t *testing.T) {
+	const content = "plaintext pvf"
+	hash := sha256.Sum256([]byte(content))
+	sum := hex.EncodeToString(hash[:])
+	etag, truncate := `"`+sum+`"`, false
+	m := newMock(t, map[string]http.HandlerFunc{
+		"GET /api/v1/ops/pvf/versions/{id}/download": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("ETag", etag)
+			w.Header().Set("Content-Length", fmt.Sprint(len(content)))
+			if truncate {
+				_, _ = io.WriteString(w, content[:4])
+				_ = http.NewResponseController(w).Flush()
+				panic(http.ErrAbortHandler)
+			}
+			_, _ = io.WriteString(w, content)
+		},
+	})
+	h := against(t, m.URL)
+	out := filepath.Join(h.home, "Script.pvf")
+	for id, flag := range map[string]string{"live": "--out", "20260101-000000-0a1b2c3d": "-o"} {
+		stdout, stderr := h.run(ExitOK, "pvf", "download", id, flag, out, "--json")
+		var v map[string]any
+		if err := json.Unmarshal([]byte(stdout), &v); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(out); string(got) != content || v["version_id"] != id || v["path"] != out || v["size_bytes"] != float64(len(content)) || v["sha256"] != sum {
+			t.Errorf("%q %v", got, v)
+		}
+		if r := m.last(t); r.path != "/api/v1/ops/pvf/versions/"+id+"/download" || r.auth != "Bearer "+testToken {
+			t.Errorf("%+v", r)
+		}
+		if !strings.Contains(stderr, "downloaded 100%") {
+			t.Errorf("no progress: %q", stderr)
+		}
+	}
+
+	_ = os.WriteFile(out, []byte("previous"), 0o600)
+	for _, bad := range []string{`"` + strings.Repeat("0", 64) + `"`, ""} {
+		etag = bad
+		if stdout, stderr := h.run(ExitError, "pvf", "download", "live", "--out", out); stdout != "" || !strings.Contains(stderr, "the download is damaged") {
+			t.Errorf("ETag %q: stdout %q stderr %q", bad, stdout, stderr)
+		}
+	}
+	truncate = true
+	if _, stderr := h.run(ExitError, "pvf", "download", "live", "--out", out); !strings.Contains(stderr, "interrupted") {
+		t.Error(stderr)
+	}
+	if got, _ := os.ReadFile(out); string(got) != "previous" {
+		t.Errorf("a failed download replaced the file with %q", got)
+	}
+	if left, _ := filepath.Glob(filepath.Join(h.home, ".Script.pvf-*")); len(left) != 0 {
+		t.Errorf("left behind: %q", left)
 	}
 }

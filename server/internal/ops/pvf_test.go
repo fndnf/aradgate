@@ -274,3 +274,56 @@ func TestUpdates(t *testing.T) {
 		t.Error("PVF served although excluded")
 	}
 }
+
+func TestOpenPlain(t *testing.T) {
+	m, data, live := newManager(t, 1<<20)
+	ctx := context.Background()
+	open := func(id string) (string, PlainFileInfo) {
+		t.Helper()
+		f, info, err := m.OpenPlain(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		b, err := io.ReadAll(f)
+		if err != nil || int64(len(b)) != info.SizeBytes {
+			t.Fatalf("%+v: read %d bytes, %v", info, len(b), err)
+		}
+		return string(b), info
+	}
+	fails := func(id, code string) {
+		t.Helper()
+		if f, _, err := m.OpenPlain(ctx, id); apperr.Code(err) != code || f != nil {
+			t.Errorf("%q: got %v, want %s", id, err, code)
+		}
+	}
+
+	fails(LivePVFID, "PVF_NOT_FOUND")
+	_ = os.WriteFile(live, []byte("original"), 0o644)
+	if got, info := open(LivePVFID); got != "original" || info.SHA256 != shaOf([]byte(got)) || info.Filename != "Script.pvf" {
+		t.Fatalf("%q %+v", got, info)
+	}
+	if err := m.hashes.put(live, "cached"); err != nil {
+		t.Fatal(err)
+	}
+	if _, info := open(LivePVFID); info.SHA256 != "cached" {
+		t.Errorf("the live PVF was hashed again: %+v", info)
+	}
+	_ = os.WriteFile(live, []byte("replaced content"), 0o644)
+	if got, info := open(LivePVFID); info.SHA256 != shaOf([]byte("replaced content")) {
+		t.Errorf("stale hash: %q %+v", got, info)
+	}
+
+	v := upload(t, m, "archived", "")
+	if got, info := open(v.ID); got != "archived" || info.SHA256 != v.SHA256 || info.Filename != "Script-"+v.ID+".pvf" {
+		t.Errorf("%q %+v", got, info)
+	}
+	for _, id := range []string{"", ".", "..", "../etc/passwd", "../versions/" + v.ID, v.ID + ".pvf", v.ID + "\n", "LIVE", "20260101-000000-00000000"} {
+		fails(id, "PVF_NOT_FOUND")
+	}
+	archived := filepath.Join(data, "pvf", "versions", v.ID+".pvf")
+	_ = os.WriteFile(archived, []byte("truncated"), 0o600)
+	fails(v.ID, "ARCHIVE_CORRUPTED")
+	_ = os.Remove(archived)
+	fails(v.ID, "PVF_NOT_FOUND")
+}

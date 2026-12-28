@@ -59,7 +59,18 @@ export function PvfPage() {
         }
       />
       <UploadPanel />
-      <Panel title="版本历史" flush>
+      <Panel
+        title="版本历史"
+        actions={
+          data?.live_sha256 && (
+            <a className="btn btn-secondary btn-sm" href={api.downloadPvfUrl("live")} download="Script.pvf">
+              <Icon name="download" size={16} />
+              下载现网明文
+            </a>
+          )
+        }
+        flush
+      >
         {error && (
           <div className="pad">
             <LoadError message={error} onRetry={reload} />
@@ -108,18 +119,21 @@ export function PvfPage() {
                     <td className="num">{formatBytes(v.size)}</td>
                     <td className="nowrap">{formatTime(v.created_at)}</td>
                     <td>
-                      {!v.is_live && (
-                        <div className="row-actions">
-                          {canRollback(v) && (
-                            <Button size="sm" onClick={() => setPending({ kind: "rollback", version: v })}>
-                              回滚
-                            </Button>
-                          )}
+                      <div className="row-actions">
+                        <a className="btn btn-secondary btn-sm" href={api.downloadPvfUrl(v.id)} download>
+                          下载明文
+                        </a>
+                        {!v.is_live && canRollback(v) && (
+                          <Button size="sm" onClick={() => setPending({ kind: "rollback", version: v })}>
+                            回滚
+                          </Button>
+                        )}
+                        {!v.is_live && (
                           <Button size="sm" onClick={() => setPending({ kind: "deploy", version: v })}>
                             部署
                           </Button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

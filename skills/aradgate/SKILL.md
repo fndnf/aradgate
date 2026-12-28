@@ -28,7 +28,7 @@ description: >-
 
 ## 3. 容易踩坑的领域要点
 
-- **PVF 部署与保护**：部署/回滚前记下现网版本与返回的 `backup_version_id`；带 `--restart` 后间隔轮询 `aradgate channel logs --tail 300 --json`（切勿在 Agent 中阻塞运行 `--follow`）。`aradgate pvf protection export` 导出的加密文件仅给玩家客户端使用，**绝不**上传或部署到服务端。
+- **PVF 部署与保护**：部署/回滚前记下现网版本与返回的 `backup_version_id`；带 `--restart` 后间隔轮询 `aradgate channel logs --tail 300 --json`（切勿在 Agent 中阻塞运行 `--follow`）。`aradgate pvf protection export` 导出的加密文件仅给玩家客户端使用，**绝不**上传或部署到服务端；要取回可编辑的明文，用 `aradgate pvf download <版本ID|live> --out <文件>`（已自动校验 SHA-256），明文勿外传。
 - **背包修改**：任何 `bag import` / `delete-slot` / `char clear` 前必须先 `aradgate bag export <cid> --out <备份.json>`；不要手工修改导出文件（校验和会失效）。
 - **CDK 礼包**：奖励创建后不可修改，建错请 `aradgate cdk revoke` 作废未用码并重建；未用兑换码等同于奖励本身，只交付给请求者，勿贴到公开处。兑换流水中 `failed` 已退回码，长时间 `pending` 表示部分发放且码不退回，需人工核对邮件与点券。
 - **登录器打包**：`--gateway-url` 必须是玩家电脑可达地址（勿填 `localhost`）；默认打包不含 `publickey.pem`（登录器登录时自动同步）且自动接管 `ijl15.dll`。

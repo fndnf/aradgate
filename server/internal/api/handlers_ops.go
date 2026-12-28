@@ -82,6 +82,25 @@ func (s *Server) pvfUpload(w http.ResponseWriter, r *http.Request) error {
 	return writeJSON(w, http.StatusCreated, v)
 }
 
+func (s *Server) pvfDownload(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
+	f, info, err := s.pvf.OpenPlain(r.Context(), id)
+	if r.Method != http.MethodHead {
+		var params map[string]any
+		if err == nil {
+			params = map[string]any{"sha256": info.SHA256, "size_bytes": info.SizeBytes, "filename": info.Filename}
+		}
+		s.record(r, "ops", "pvf.download", id, params, err)
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	w.Header().Set("Cache-Control", "no-store")
+	serveUpdate(w, r, &ops.UpdateContent{ReadSeekCloser: f, ModTime: info.ModTime, SHA256: info.SHA256}, `attachment; filename="`+info.Filename+`"`)
+	return nil
+}
+
 func (s *Server) pvfDeploy(action string) handlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		var req struct {

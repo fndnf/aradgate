@@ -53,7 +53,7 @@ jobs:
       - name: Assist C host unit tests
         working-directory: client/assist
         run: |
-          cc -Wall -Wextra -Werror -std=c11 -Isrc tests/test_assist.c src/config_ini.c src/extension.c src/pvf_crypto.c -o /tmp/test_assist
+          cc -Wall -Wextra -Werror -std=c11 -Isrc tests/test_assist.c src/config_ini.c src/extension.c src/pvf_crypto.c src/host_redirect.c -o /tmp/test_assist
           /tmp/test_assist
 
   docker-build:

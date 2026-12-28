@@ -1,0 +1,2 @@
+# Exact launcher output, CRLF line endings included.
+tests/fixtures/*.ini -text

@@ -1,0 +1,24 @@
+services:
+  aradgate:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: aradgate:latest
+    container_name: aradgate
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - ../.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Persistent AradGate metadata, SQLite DB, RSA keys, PVF archives, logs
+      - aradgate_data:/data
+      # Shared game server data directory containing Script.pvf (adjust host path)
+      - ${GAME_DATA_DIR:-./game-data}:/game-data
+      # Docker Engine API socket for channel restart & live log streaming
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  aradgate_data:

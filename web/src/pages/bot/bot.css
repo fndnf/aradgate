@@ -1,0 +1,81 @@
+.bot-page {
+  display: grid;
+  gap: 20px;
+}
+.bot-page > * {
+  min-width: 0;
+}
+.bot-channel {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.bot-batch {
+  display: grid;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.bot-filter {
+  width: 220px;
+  min-height: 30px;
+  padding-block: 3px;
+}
+.bot-roster {
+  max-height: 560px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+.bot-roster thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+.bot-detail {
+  display: block;
+  max-width: 44ch;
+  color: var(--text-dim);
+}
+
+.bot-zones,
+.bot-outfit {
+  display: grid;
+  gap: 12px;
+}
+.bot-zones legend,
+.bot-outfit legend {
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+.bot-zone {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+.bot-zone-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bot-zone-head .input {
+  max-width: 260px;
+}
+.bot-part {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.bot-part .chips li {
+  margin: 0;
+}
+.bot-roster table {
+  min-width: 860px;
+}
+.bot-zone .field-grid {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}

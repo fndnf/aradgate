@@ -1,0 +1,1294 @@
+openapi: 3.1.0
+info:
+  title: AradGate API
+  version: 1.1.0
+  description: |
+    AradGate unified HTTP & SSE API contract for Web Admin, `aradgate` CLI,
+    Player Launcher, Hot-Update, CDK Redemption, Optional PVF Protection,
+    and external integrations (e.g. PvfForge).
+servers:
+  - url: http://localhost:8080
+    description: Local or Docker AradGate server
+
+tags:
+  - name: Public
+  - name: Auth
+  - name: CLIAuth
+  - name: Tokens
+  - name: Gateway
+  - name: Updates
+  - name: OpsPVF
+  - name: OpsChannel
+  - name: OpsLauncher
+  - name: GMItems
+  - name: GMAccounts
+  - name: GMCharacters
+  - name: GMCera
+  - name: GMMail
+  - name: GMBag
+  - name: GMEvents
+  - name: GMCDK
+  - name: AuditLogs
+  - name: Bot
+
+components:
+  securitySchemes:
+    AdminSession:
+      type: apiKey
+      in: cookie
+      name: aradgate_session
+    BearerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: ScopedAPIKey
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: CHARACTER_ONLINE
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+    PaginationMeta:
+      type: object
+      required: [page, page_size, total]
+      properties:
+        page: { type: integer }
+        page_size: { type: integer }
+        total: { type: integer }
+
+    DryRunPreview:
+      type: object
+      required: [dry_run, action, affected_count, warnings]
+      properties:
+        dry_run: { type: boolean, const: true }
+        action: { type: string }
+        affected_count: { type: integer }
+        warnings:
+          type: array
+          items: { type: string }
+        preview:
+          type: object
+          additionalProperties: true
+
+    MailAttachment:
+      type: object
+      required: [kind, item_id]
+      properties:
+        kind:
+          type: string
+          enum: [basic, avatar, creature, creature_equip, gold_only]
+        item_id: { type: integer }
+        count: { type: integer, default: 1, minimum: 1 }
+        upgrade: { type: integer, default: 0, description: "Reinforce level" }
+        amplify_option: { type: integer, default: 0, description: "Red stat type (0=none,1=VIT,2=SPR,3=STR,4=INT)" }
+        amplify_value: { type: integer, default: 0, description: "Amplify value" }
+        seperate_upgrade: { type: integer, default: 0, description: "Forge/Refine level" }
+        grade: { type: integer, default: 0, description: "Item grade/endurance seed" }
+        enchant_card_id: { type: integer, default: 0 }
+        seal_flag: { type: boolean, default: false }
+        gold: { type: integer, default: 0 }
+
+    BagSlotItem:
+      type: object
+      required: [slot, item_id, count]
+      properties:
+        slot: { type: integer }
+        ui_id: { type: integer, description: "Row ID for avatar/creature tables" }
+        item_id: { type: integer }
+        item_name: { type: string }
+        item_type: { type: integer }
+        count: { type: integer }
+        upgrade: { type: integer }
+        amplify_option: { type: integer }
+        amplify_value: { type: integer }
+        seperate_upgrade: { type: integer }
+        endurance: { type: integer }
+        enchant_card_id: { type: integer }
+        seal_flag: { type: boolean }
+        raw_hex: { type: string, description: "Optional lossless raw 61-byte hex" }
+
+    LauncherBuildRequest:
+      type: object
+      required: [arch, server_name, gateway_url]
+      properties:
+        arch:
+          type: string
+          enum: [amd64, arm64]
+        server_name: { type: string }
+        gateway_url: { type: string, format: uri }
+        announcement: { type: string }
+        hot_update_enabled: { type: boolean, default: false }
+        include_assist: { type: boolean, default: true }
+        include_publickey: { type: boolean, default: false, description: "Default false; launcher auto-syncs publickey.pem on login" }
+        launcher_exe_name: { type: string, default: "aradgate-launcher.exe", description: "Custom plain .exe filename inside the ZIP root" }
+        pvf_protection:
+          type: string
+          enum: [none, verify, encrypt]
+          default: none
+        assist_defaults:
+          type: object
+          properties:
+            enabled: { type: boolean, default: true }
+            allow_hotkeys: { type: boolean, default: true }
+            skip_room: { type: boolean, default: true }
+            auto_pickup: { type: boolean, default: true }
+            open_warehouse: { type: boolean, default: true }
+            repair_all: { type: boolean, default: true }
+            repair_equipped: { type: boolean, default: true }
+            disassemble: { type: boolean, default: true }
+            sell: { type: boolean, default: true }
+            epic_no_confirm: { type: boolean, default: true }
+            sss_rating: { type: boolean, default: true }
+
+    CDKReward:
+      type: object
+      properties:
+        mail_title: { type: string, default: "CDK 礼包兑换" }
+        mail_body: { type: string, default: "感谢游玩，请查收您的兑换奖励。" }
+        gold: { type: integer, default: 0, minimum: 0 }
+        cera: { type: integer, default: 0, minimum: 0 }
+        cera_point: { type: integer, default: 0, minimum: 0 }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MailAttachment"
+
+paths:
+  /healthz:
+    get:
+      tags: [Public]
+      summary: Liveness & readiness health check
+      responses:
+        "200":
+          description: Service healthy
+
+  /api/v1/public/status:
+    get:
+      tags: [Public]
+      summary: Bootstrap & server status (setup required, version)
+      responses:
+        "200":
+          description: Public server status
+
+  # ---------------- Admin Auth & TOTP 2FA ----------------
+  /api/v1/auth/setup/begin:
+    post:
+      tags: [Auth]
+      summary: Begin first-time admin setup (username + strong password -> TOTP QR secret)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, minLength: 3 }
+                password: { type: string, minLength: 10 }
+      responses:
+        "200":
+          description: Returns setup_token, totp_secret, and otpauth_uri
+
+  /api/v1/auth/setup/verify:
+    post:
+      tags: [Auth]
+      summary: Verify first TOTP 6-digit code to activate admin account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [setup_token, totp_code]
+              properties:
+                setup_token: { type: string }
+                totp_code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200":
+          description: Admin activated and session cookie issued
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Admin login with username + password + TOTP code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, totp_code]
+              properties:
+                username: { type: string }
+                password: { type: string }
+                totp_code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200": { description: Login success }
+        "401": { description: Invalid credentials or TOTP }
+        "429": { description: Rate limited }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      security: [{ AdminSession: [] }]
+      summary: Logout current Web session
+      responses:
+        "200": { description: Logged out }
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Current authenticated actor (admin or API token) & scopes
+      responses:
+        "200": { description: Actor profile & scopes }
+
+  # ---------------- CLI Device Authorization Flow ----------------
+  /api/v1/cli-auth/start:
+    post:
+      tags: [CLIAuth]
+      summary: Start CLI Device Authorization Flow (returns device_code, user_code, verification_url)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                device_name: { type: string }
+                requested_scopes:
+                  type: array
+                  items: { type: string }
+      responses:
+        "200": { description: Device code session created }
+
+  /api/v1/cli-auth/poll:
+    post:
+      tags: [CLIAuth]
+      summary: Poll device code authorization status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_code]
+              properties:
+                device_code: { type: string }
+      responses:
+        "200": { description: Status pending/approved/denied/expired; when approved returns scoped token once }
+
+  /api/v1/cli-auth/inspect:
+    get:
+      tags: [CLIAuth]
+      security: [{ AdminSession: [] }]
+      summary: Inspect pending CLI device request by user_code (for /cli-auth browser page)
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Device details & requested scopes }
+
+  /api/v1/cli-auth/approve:
+    post:
+      tags: [CLIAuth]
+      security: [{ AdminSession: [] }]
+      summary: Approve or deny pending CLI login from browser (requires valid TOTP-authenticated admin session)
+      description: >-
+        Approving issues an API token. A session whose TOTP login is more than 10 minutes old must send a
+        fresh totp_code, otherwise the answer is 401 TOTP_REQUIRED. Denying never needs a code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_code, approve]
+              properties:
+                user_code: { type: string }
+                approve: { type: boolean }
+                token_name: { type: string }
+                scopes:
+                  type: array
+                  items: { type: string }
+                expires_in_days: { type: integer, minimum: 0 }
+                totp_code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200": { description: Decision recorded }
+        "401": { description: TOTP step-up required or failed }
+
+  # ---------------- Scoped API Tokens ----------------
+  /api/v1/tokens:
+    get:
+      tags: [Tokens]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: List issued API tokens & authorized CLI devices
+      responses:
+        "200": { description: Token list (never returns plaintext secret) }
+    post:
+      tags: [Tokens]
+      security: [{ AdminSession: [] }]
+      summary: Create a headless Scoped API Token (requires TOTP step-up)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scopes, totp_code]
+              properties:
+                name: { type: string }
+                scopes: { type: array, items: { type: string } }
+                expires_in_days: { type: integer, minimum: 0 }
+                totp_code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "201": { description: Token created (plaintext returned once) }
+
+  /api/v1/tokens/{id}:
+    delete:
+      tags: [Tokens]
+      security: [{ AdminSession: [] }]
+      summary: Revoke an API token or CLI device (requires TOTP step-up header or body)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Token revoked }
+
+  # ---------------- Player Login Gateway (Public for Launcher) ----------------
+  /api/v1/gateway/config:
+    get:
+      tags: [Gateway]
+      summary: Fetch server name, announcement, channels, hot-update flag, assist defaults, and publickey fingerprint
+      responses:
+        "200": { description: Gateway client config }
+
+  /api/v1/gateway/publickey:
+    get:
+      tags: [Gateway]
+      summary: Download current RSA publickey.pem
+      responses:
+        "200": { description: PEM public key }
+
+  /api/v1/gateway/register:
+    post:
+      tags: [Gateway]
+      summary: Register player account and initialize all 9 DNF 70 base tables
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+                qq: { type: string }
+      responses:
+        "201": { description: Account registered }
+        "409": { description: Username already exists }
+
+  /api/v1/gateway/login:
+    post:
+      tags: [Gateway]
+      summary: Authenticate player and issue DNF-compatible Base64 RSA login token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200": { description: Returns uid and rsa_token }
+        "401": { description: Invalid credentials }
+        "403": { description: Account banned }
+
+  /api/v1/gateway/password:
+    post:
+      tags: [Gateway]
+      summary: Change player password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, old_password, new_password]
+              properties:
+                username: { type: string }
+                old_password: { type: string }
+                new_password: { type: string }
+      responses:
+        "200": { description: Password updated }
+
+  /api/v1/gateway/characters:
+    post:
+      tags: [Gateway]
+      summary: Authenticate player and list active characters (for CDK redemption target selection)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200": { description: Returns uid, username, and characters[] }
+        "401": { description: Invalid credentials }
+        "403": { description: Account banned }
+
+  /api/v1/gateway/cdk/redeem:
+    post:
+      tags: [Gateway]
+      summary: Authenticate player and redeem a CDK code to character mailbox / account cera
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, code]
+              properties:
+                username: { type: string }
+                password: { type: string }
+                charac_no: { type: integer, description: "Required when reward includes mail items or gold" }
+                code: { type: string }
+      responses:
+        "200": { description: Redeemed and rewards delivered }
+        "400": { description: Invalid code, expired, or character required }
+        "401": { description: Invalid credentials }
+        "409": { description: Already redeemed or code exhausted }
+        "429": { description: Too many redemption attempts }
+
+  # ---------------- Optional Hot Update ----------------
+  /api/v1/updates/manifest:
+    get:
+      tags: [Updates]
+      summary: Get optional hot-update manifest (returns enabled=false when disabled)
+      responses:
+        "200": { description: Manifest with file list, sizes, sha256, and download URLs }
+
+  /api/v1/updates/files/{filename}:
+    get:
+      tags: [Updates]
+      summary: Stream patch or PVF file with Range support
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: File stream }
+
+  # ---------------- Ops: RSA Keys, PVF, Docker Channel, Launcher ----------------
+  /api/v1/ops/rsa:
+    get:
+      tags: [OpsLauncher]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get RSA keypair status & public key fingerprint
+      responses:
+        "200": { description: RSA status }
+    put:
+      tags: [OpsLauncher]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Import custom RSA private/public keypair or regenerate
+      responses:
+        "200": { description: RSA keypair updated }
+
+  /api/v1/ops/pvf/versions:
+    get:
+      tags: [OpsPVF]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: List archived PVF versions and active live PVF hash
+      responses:
+        "200": { description: PVF version history }
+    post:
+      tags: [OpsPVF]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Upload & archive a new Script.pvf (streaming multipart; also used by PvfForge push)
+      responses:
+        "201": { description: Version archived }
+
+  /api/v1/ops/pvf/versions/{id}/deploy:
+    post:
+      tags: [OpsPVF]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Backup current live PVF, atomically deploy version, trigger item re-index, optionally restart channel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                restart_channel: { type: boolean, default: false }
+                dry_run: { type: boolean, default: false }
+      responses:
+        "200": { description: Deployed or dry-run preview }
+
+  /api/v1/ops/pvf/versions/{id}/rollback:
+    post:
+      tags: [OpsPVF]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Rollback live PVF to specified archived version, refresh item index, optionally restart channel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Rolled back }
+
+  /api/v1/ops/pvf/protection:
+    get:
+      tags: [OpsPVF]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get optional PVF client protection mode (none/verify/encrypt), key fingerprint, and live/encrypted hashes
+      responses:
+        "200": { description: PVF protection status }
+    put:
+      tags: [OpsPVF]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Set optional PVF client protection mode (none, verify, or encrypt; auto-generates key when enabling encrypt)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode:
+                  type: string
+                  enum: [none, verify, encrypt]
+      responses:
+        "200": { description: Protection mode updated }
+
+  /api/v1/ops/pvf/protection/rotate-key:
+    post:
+      tags: [OpsPVF]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Rotate PVF ChaCha20 encryption key and invalidate cached encrypted PVF files
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm: { type: boolean }
+      responses:
+        "200": { description: Key rotated }
+
+  /api/v1/ops/pvf/export-encrypted:
+    get:
+      tags: [OpsPVF]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Stream the ChaCha20-encrypted active/live Script.pvf for client distribution
+      responses:
+        "200": { description: Encrypted Script.pvf octet stream }
+
+  /api/v1/ops/channel/status:
+    get:
+      tags: [OpsChannel]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Inspect Docker game container & DB connectivity status
+      responses:
+        "200": { description: Channel & DB health status }
+
+  /api/v1/ops/channel/restart:
+    post:
+      tags: [OpsChannel]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Restart game channel via Docker API (exec mode or container restart mode)
+      responses:
+        "200": { description: Restart triggered }
+
+  /api/v1/ops/channel/logs:
+    get:
+      tags: [OpsChannel]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Fetch or SSE-stream Docker container logs
+      parameters:
+        - name: follow
+          in: query
+          schema: { type: boolean, default: false }
+        - name: tail
+          in: query
+          schema: { type: integer, default: 200 }
+      responses:
+        "200": { description: Log lines or text/event-stream }
+
+  /api/v1/ops/launcher/config:
+    get:
+      tags: [OpsLauncher]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get saved launcher & hot-update configuration
+      responses:
+        "200": { description: Saved config }
+    put:
+      tags: [OpsLauncher]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Update launcher, announcement, hot-update, and assist default config
+      responses:
+        "200": { description: Config saved }
+
+  /api/v1/ops/launcher/build:
+    post:
+      tags: [OpsLauncher]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Package clean prebuilt Windows x64 or ARM64 launcher + config + publickey.pem + optional 0725 assist into ZIP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LauncherBuildRequest"
+      responses:
+        "200":
+          description: ZIP file stream
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+
+  # ---------------- GM 12 Capabilities ----------------
+  /api/v1/gm/items/index:
+    post:
+      tags: [GMItems]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Trigger local Script.pvf item code indexing (no upload required)
+      responses:
+        "202": { description: Indexing job started }
+    get:
+      tags: [GMItems]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get PVF item indexing job status & stats
+      responses:
+        "200": { description: Index progress & counts }
+
+  /api/v1/gm/items/search:
+    get:
+      tags: [GMItems]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Exact/fuzzy item lookup by item_id, name, and category
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200": { description: Item list }
+
+  /api/v1/gm/accounts:
+    get:
+      tags: [GMAccounts]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Search accounts by accountname/uid/charac_name or list online accounts (with exclude_bots)
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [account, uid, char, online], default: account }
+        - name: exclude_bots
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        "200": { description: Account list }
+
+  /api/v1/gm/accounts/{uid}:
+    get:
+      tags: [GMAccounts]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get full account details (cera, ban status, IP, characters)
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Account detail }
+
+  /api/v1/gm/accounts/{uid}/password:
+    post:
+      tags: [GMAccounts]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: GM reset account password
+      parameters: [{ name: uid, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { description: Updated } }
+
+  /api/v1/gm/accounts/{uid}/ban:
+    post:
+      tags: [GMAccounts]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Ban or unban account
+      parameters: [{ name: uid, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { description: Ban state updated } }
+
+  /api/v1/gm/accounts/{uid}/reset-create-limit:
+    post:
+      tags: [GMAccounts]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Reset daily character creation limit
+      parameters: [{ name: uid, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { description: Reset done } }
+
+  /api/v1/gm/accounts/{uid}/unlock-nightmare:
+    post:
+      tags: [GMAccounts]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Unlock all-dungeon nightmare difficulty for account
+      parameters: [{ name: uid, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { description: Unlocked } }
+
+  /api/v1/gm/characters:
+    get:
+      tags: [GMCharacters]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Search characters by name/uid/account or list online characters (with exclude_bots)
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [char, uid, account, online], default: char }
+        - name: exclude_bots
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        "200": { description: Character list }
+
+  /api/v1/gm/characters/{cid}/actions/{action}:
+    post:
+      tags: [GMCharacters]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Execute character GM action with online write protection
+      parameters:
+        - name: cid
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: action
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - rename
+              - clear-inventory
+              - clear-avatar
+              - clear-creature
+              - infinite-weight
+              - unlock-slots
+              - max-subjob
+              - change-job
+              - set-pvp-level
+              - set-level
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                force_online: { type: boolean, default: false }
+                dry_run: { type: boolean, default: false }
+                params:
+                  type: object
+                  additionalProperties: true
+      responses:
+        "200": { description: Action succeeded or dry-run preview }
+        "409": { description: Blocked by online character write protection }
+
+  /api/v1/gm/cera/ratio:
+    get:
+      tags: [GMCera]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get saved cera / cera_point conversion ratio
+      responses: { "200": { description: Ratio config } }
+    put:
+      tags: [GMCera]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Save fixed cera / cera_point conversion ratio
+      responses: { "200": { description: Ratio saved } }
+
+  /api/v1/gm/cera/recharge:
+    post:
+      tags: [GMCera]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Recharge cera and/or cera_point (direct or via fixed ratio)
+      responses: { "200": { description: Recharged } }
+
+  /api/v1/gm/cera/init:
+    post:
+      tags: [GMCera]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Initialize/reset cera and cera_point for an account
+      responses: { "200": { description: Initialized } }
+
+  /api/v1/gm/mail/send:
+    post:
+      tags: [GMMail]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Send single-character mail (basic item, avatar, creature, creature_equip, gold)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [charac_no, title, attachments]
+              properties:
+                charac_no: { type: integer }
+                title: { type: string }
+                body: { type: string }
+                attachments:
+                  type: array
+                  items: { $ref: "#/components/schemas/MailAttachment" }
+      responses:
+        "200": { description: Mail sent }
+
+  /api/v1/gm/mail/batch:
+    post:
+      tags: [GMMail]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Batch send multi-item mail to selected / online / all characters (default exclude_bots=true, supports dry_run)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_mode, title, attachments]
+              properties:
+                target_mode: { type: string, enum: [selected, online, all] }
+                charac_nos: { type: array, items: { type: integer } }
+                exclude_bots: { type: boolean, default: true }
+                dry_run: { type: boolean, default: false }
+                title: { type: string }
+                body: { type: string }
+                attachments:
+                  type: array
+                  items: { $ref: "#/components/schemas/MailAttachment" }
+      responses:
+        "200": { description: Batch job summary or dry-run preview }
+
+  /api/v1/gm/mail/batch/{job_id}:
+    get:
+      tags: [GMMail]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Poll status of a long-running batch mail job
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Batch mail job status & summary }
+
+  /api/v1/gm/mail:
+    get:
+      tags: [GMMail]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Query mails (all / by char / read / unread)
+      parameters:
+        - name: filter
+          in: query
+          schema: { type: string, enum: [all, read, unread], default: all }
+        - name: charac_no
+          in: query
+          schema: { type: integer }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200": { description: Paginated mail records }
+
+  /api/v1/gm/mail/prune-claimed:
+    post:
+      tags: [GMMail]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Delete all claimed mails (supports dry_run)
+      responses:
+        "200": { description: Pruned count }
+
+  /api/v1/gm/events/presets:
+    get:
+      tags: [GMEvents]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get built-in common DNF 70 event presets
+      responses: { "200": { description: Event preset catalog } }
+
+  /api/v1/gm/events:
+    get:
+      tags: [GMEvents]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: List configured/active game events
+      responses: { "200": { description: Event list } }
+    post:
+      tags: [GMEvents]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Add preset or custom event code
+      responses: { "201": { description: Event added } }
+
+  /api/v1/gm/events/{log_id}:
+    delete:
+      tags: [GMEvents]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Disable or remove game event
+      parameters: [{ name: log_id, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { description: Event removed } }
+
+  /api/v1/gm/characters/{cid}/bag/{container}:
+    get:
+      tags: [GMBag]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Inspect one of the 6 containers (equip, inventory, creature_equip, cargo, account_cargo, creatures, avatars)
+      parameters:
+        - name: cid
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: container
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [equip, inventory, creature_equip, cargo, account_cargo, creatures, avatars]
+      responses:
+        "200": { description: Decoded container items }
+    put:
+      tags: [GMBag]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Update/edit slot item(s) in container (enforces offline write protection)
+      parameters:
+        - name: cid
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: container
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [equip, inventory, creature_equip, cargo, account_cargo, creatures, avatars]
+      responses:
+        "200": { description: Container updated }
+        "409": { description: Character online }
+
+  /api/v1/gm/characters/{cid}/bag/export:
+    get:
+      tags: [GMBag]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Export single or all 6 containers as structured JSON
+      parameters:
+        - name: cid
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: container
+          in: query
+          schema: { type: string, default: all }
+      responses:
+        "200": { description: Export JSON bundle }
+
+  /api/v1/gm/characters/{cid}/bag/import:
+    post:
+      tags: [GMBag]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Validate and import container JSON bundle (supports dry_run & offline write protection)
+      parameters:
+        - name: cid
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Imported or dry-run preview }
+        "409": { description: Character online }
+
+  # ---------------- GM CDK Redemption Management ----------------
+  /api/v1/gm/cdk/batches:
+    get:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: List CDK reward batches with redemption statistics
+      responses:
+        "200": { description: Paginated CDK batches }
+    post:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Create a CDK batch and optionally generate initial codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, code_mode, reward]
+              properties:
+                name: { type: string }
+                description: { type: string }
+                code_mode: { type: string, enum: [single_use, shared] }
+                reward: { $ref: "#/components/schemas/CDKReward" }
+                max_uses_per_account: { type: integer, default: 1, minimum: 1 }
+                total_uses_limit: { type: integer, default: 0, minimum: 0 }
+                expires_at: { type: string, format: date-time, nullable: true }
+                count: { type: integer, default: 0, minimum: 0, maximum: 5000 }
+                prefix: { type: string, default: "AG" }
+                custom_code: { type: string }
+      responses:
+        "201": { description: Batch created with generated codes }
+
+  /api/v1/gm/cdk/batches/{id}:
+    get:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get single CDK batch detail and statistics
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Batch detail }
+    patch:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Update batch enabled state, name, description, or expiry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Batch updated }
+    delete:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Delete a CDK batch and its codes (requires confirm=true)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Batch deleted }
+
+  /api/v1/gm/cdk/batches/{id}/codes:
+    get:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: List codes in a CDK batch
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, active, used, revoked], default: all }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        "200": { description: Paginated codes }
+
+  /api/v1/gm/cdk/batches/{id}/codes/generate:
+    post:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Generate additional single-use codes for a batch
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "201": { description: Generated codes }
+
+  /api/v1/gm/cdk/batches/{id}/codes/export:
+    get:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Export batch codes as TXT or CSV
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: format
+          in: query
+          schema: { type: string, enum: [txt, csv], default: txt }
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, all], default: active }
+      responses:
+        "200": { description: Downloadable code list }
+
+  /api/v1/gm/cdk/codes/{code}/revoke:
+    post:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Revoke a single CDK code
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Code revoked }
+
+  /api/v1/gm/cdk/redemptions:
+    get:
+      tags: [GMCDK]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: List CDK redemption history
+      parameters:
+        - name: batch_id
+          in: query
+          schema: { type: integer }
+        - name: code
+          in: query
+          schema: { type: string }
+        - name: uid
+          in: query
+          schema: { type: integer }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        "200": { description: Paginated redemptions }
+
+  /api/v1/audit/logs:
+    get:
+      tags: [AuditLogs]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Search GM & Ops audit logs
+      responses: { "200": { description: Paginated audit logs } }
+    delete:
+      tags: [AuditLogs]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Clear audit logs (requires confirmation)
+      responses: { "200": { description: Cleared } }
+
+  /api/v1/audit/logs/export:
+    get:
+      tags: [AuditLogs]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Export audit logs as JSONL/JSON
+      responses: { "200": { description: Log export } }
+
+  /api/v1/audit/logs/import:
+    post:
+      tags: [AuditLogs]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Import audit log archive for viewing
+      responses: { "200": { description: Imported } }
+
+  # ---------------- Bot Engine ----------------
+  /api/v1/bot/status:
+    get:
+      tags: [Bot]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get bot engine status, online count, config, and bot list
+      responses: { "200": { description: Bot status } }
+
+  /api/v1/bot/config:
+    put:
+      tags: [Bot]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Update bot engine config (auto-online on restart, town zones, walk rules, outfits, chat phrases)
+      responses: { "200": { description: Config updated } }
+
+  /api/v1/bot/start:
+    post:
+      tags: [Bot]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Bring specified count or group of bots online
+      responses: { "200": { description: Bots starting } }
+
+  /api/v1/bot/stop:
+    post:
+      tags: [Bot]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Take specified count/group or all bots offline
+      responses: { "200": { description: Bots stopping } }
+
+  /api/v1/bot/say:
+    post:
+      tags: [Bot]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Trigger immediate town chat/bubble message from online bot(s)
+      responses: { "200": { description: Chat sent } }
+
+  /api/v1/bot/roster:
+    get:
+      tags: [Bot]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: List managed bot roster entries (synced with GM exclude_bots filter)
+      responses: { "200": { description: Bot roster list } }
+    post:
+      tags: [Bot]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Add or update a managed bot account/character entry and outfit template
+      responses: { "201": { description: Bot entry saved } }
+
+  /api/v1/bot/roster/{uid}:
+    delete:
+      tags: [Bot]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Remove a bot from the managed roster
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: integer }
+      responses: { "200": { description: Bot entry deleted } }

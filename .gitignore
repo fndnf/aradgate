@@ -1,0 +1,37 @@
+# Local environment, reference paths, and private test machine info
+docs/local-env.md
+docs/*.local.md
+
+# Secrets & keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+config.local.*
+
+# Runtime data, PVF backups, logs, local state
+data/
+backups/
+logs/
+*.log
+*.pvf
+*.db
+*.sqlite
+*.sqlite3
+
+# Build outputs & dependencies
+bin/
+web/node_modules/
+web/dist/
+client/launcher/target/
+client/assist/build/
+server/webdist/assets/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

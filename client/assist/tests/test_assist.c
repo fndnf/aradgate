@@ -8,6 +8,7 @@
 #include "config_ini.h"
 #include "extension.h"
 #include "features_0725.h"
+#include "host_redirect.h"
 #include "pvf_crypto.h"
 
 static int g_checks, g_failures;
@@ -177,6 +178,86 @@ static void test_optional_sections(void) {
     CHECK(c.offsets.packet_send == 0x0112ABCD && c.offsets.player == 0x00400000);
     CHECK(c.offsets.decode_int == 0x011A0DE0 && c.offsets.open_window == 0x00E77470);
     CHECK(c.offsets.room_move == 0x007D85A0 && c.skip_signature_check);
+}
+
+static void test_network_section(void) {
+    static char out[8192], expected[8192], text[512];
+    AradGateConfig c = parse("[Network]\r\n Game_Host = game.example.com ; note\r\n"), again;
+    size_t n;
+    CHECK(strcmp(c.game_host, "game.example.com") == 0);
+    n = read_fixture("default.ini", expected, sizeof expected);
+    snprintf(expected + n, sizeof expected - n, "\r\n[network]\r\ngame_host=game.example.com\r\n");
+    CHECK(aradgate_config_write(&c, out, sizeof out) == strlen(expected));
+    CHECK(strcmp(out, expected) == 0);
+    again = parse(out);
+    CHECK(same(&again, &c));
+
+    again = parse("[network]\ngame_host=a-much-longer.example.com\ngame_host=game.example.com\n");
+    CHECK(same(&again, &c));
+    c = parse("[network]\ngame_host=game.example.com\ngame_host=\n[general]\ngame_host=x\n");
+    CHECK(is_default(&c));
+
+    n = (size_t)snprintf(text, sizeof text, "[network]\ngame_host=");
+    memset(text + n, 'a', 255);
+    text[n + 255] = '\0';
+    c = parse(text);
+    CHECK(strlen(c.game_host) == 255);
+    text[n + 255] = 'a';
+    text[n + 256] = '\0';
+    c = parse(text);
+    CHECK(is_default(&c));
+}
+
+static void test_host_validation(void) {
+    static const char *const good[] = {
+        "a", "203.0.113.7", "255.255.255.255", "game.example.com", "1.example.com", "a-b.C2",
+        "start.dnf.tw.example.com", "xstart.dnf.tw",
+    };
+    static const char *const bad[] = {
+        "", ".", "a..b", ".a", "a.", "-a", "a-", "a-.b", "a.-b", "a b", " a", "a\n", "a:1",
+        "203.0.113.7:80", "http://a", "a/b", "a_b", "\xE6\xB8\xB8.example.com", "256.0.0.1", "1.2.3",
+        "1.2.3.4.5", "01.2.3.4", "1.2.3.0004", "7", "example.7", "start.dnf.tw", "START.dnf.TW",
+        "start.dnf.tw.",
+    };
+    char host[300];
+    size_t i;
+    for (i = 0; i < sizeof good / sizeof good[0]; i++) CHECK(aradgate_host_valid(good[i]));
+    for (i = 0; i < sizeof bad / sizeof bad[0]; i++) CHECK(!aradgate_host_valid(bad[i]));
+    CHECK(!aradgate_host_valid(NULL));
+
+    memset(host, 'a', sizeof host);
+    host[63] = '\0';
+    CHECK(aradgate_host_valid(host));
+    host[63] = 'a', host[64] = '\0';
+    CHECK(!aradgate_host_valid(host));
+    host[63] = host[127] = host[191] = '.';
+    host[64] = 'a', host[253] = '\0';
+    CHECK(aradgate_host_valid(host));
+    host[253] = 'a', host[254] = '\0';
+    CHECK(!aradgate_host_valid(host));
+}
+
+static void test_host_rewrite(void) {
+    static const char *const match[] = {"start.dnf.tw", "start.dnf.tw.", "START.Dnf.tW", "Start.DNF.TW."};
+    static const char *const other[] = {
+        "", ".", "start.dnf.t", "start.dnf.tw..", "start.dnf.tw ", "xstart.dnf.tw", "start.dnf.twx",
+        "start.dnf.tw.example.com", "start-dnf.tw", "dnf.tw",
+    };
+    static const char target[] = "game.example.com";
+    size_t i;
+    for (i = 0; i < sizeof match / sizeof match[0]; i++) {
+        CHECK(aradgate_host_should_redirect(match[i]));
+        CHECK(aradgate_host_rewrite(match[i], target) == target);
+        CHECK(aradgate_host_rewrite(match[i], "bad host") == match[i]);
+        CHECK(aradgate_host_rewrite(match[i], "") == match[i]);
+        CHECK(aradgate_host_rewrite(match[i], NULL) == match[i]);
+    }
+    for (i = 0; i < sizeof other / sizeof other[0]; i++) {
+        CHECK(!aradgate_host_should_redirect(other[i]));
+        CHECK(aradgate_host_rewrite(other[i], target) == other[i]);
+    }
+    CHECK(!aradgate_host_should_redirect(NULL));
+    CHECK(aradgate_host_rewrite(NULL, target) == NULL);
 }
 
 static void test_write_is_bounded(void) {
@@ -534,6 +615,9 @@ int main(void) {
     RUN(test_lenient_parsing);
     RUN(test_reload);
     RUN(test_optional_sections);
+    RUN(test_network_section);
+    RUN(test_host_validation);
+    RUN(test_host_rewrite);
     RUN(test_write_is_bounded);
     RUN(test_file_locations);
     RUN(test_rfc8439_section_2_3_2_block);

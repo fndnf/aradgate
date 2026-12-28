@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+use crate::assist_ini::{AssistConfig, Switch, ASSIST_FILE};
 use crate::assist_install;
 use crate::config::{data_dir, LauncherConfig};
 use crate::fsutil::{resolve_inside, write_atomic};
@@ -15,6 +16,8 @@ pub const PVF_FILE: &str = "Script.pvf";
 
 const PVF_KEY_ENV: &str = "ARADGATE_PVF_KEY";
 const ASSIST_ENV: &str = "ARADGATE_ASSIST";
+const GAME_HOST_ENV: &str = "ARADGATE_GAME_HOST";
+const ORIGINAL_GAME_HOST: &str = "start.dnf.tw";
 
 #[derive(Debug)]
 pub enum LaunchError {
@@ -29,6 +32,7 @@ pub enum LaunchError {
     PvfKeyMissing,
     PvfModuleMissing,
     Assist(io::Error),
+    AssistSettings(io::Error),
     NeedsAdministrator,
     Start(io::Error),
 }
@@ -64,6 +68,7 @@ impl fmt::Display for LaunchError {
                 "无法安装 {}，请先关闭正在运行的游戏：{e}",
                 assist_install::PROXY_DLL
             ),
+            Self::AssistSettings(e) => write!(f, "无法更新 {ASSIST_FILE}：{e}"),
             Self::NeedsAdministrator => write!(
                 f,
                 "游戏需要管理员权限，请右键点击登录器，选择“以管理员身份运行”后重新登录"
@@ -82,6 +87,7 @@ pub struct LaunchPlan {
     pub working_dir: PathBuf,
     pub pvf_key: Option<PvfKey>,
     pub assist_enabled: bool,
+    pub game_host: String,
 }
 
 impl LaunchPlan {
@@ -89,12 +95,71 @@ impl LaunchPlan {
         format!("\"{}\" {}", self.executable.display(), self.token)
     }
 
-    pub fn environment(&self) -> [(&'static str, Option<&str>); 2] {
+    pub fn environment(&self) -> [(&'static str, Option<&str>); 3] {
         [
             (PVF_KEY_ENV, self.pvf_key.as_ref().map(PvfKey::expose)),
             (ASSIST_ENV, (!self.assist_enabled).then_some("off")),
+            (
+                GAME_HOST_ENV,
+                (!self.game_host.is_empty()).then_some(self.game_host.as_str()),
+            ),
         ]
     }
+
+    // A game elevated through UAC gets a fresh environment and only sees the INI file.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn persist_for_elevation(&self) -> io::Result<()> {
+        if !assist_install::is_installed(&self.working_dir) {
+            return Ok(());
+        }
+        update_assist_ini(&data_dir(&self.working_dir), |ini| {
+            ini.game_host.clone_from(&self.game_host);
+            if !self.assist_enabled {
+                ini.set(Switch::Enabled, false);
+            }
+        })
+    }
+}
+
+fn update_assist_ini(dir: &Path, change: impl FnOnce(&mut AssistConfig)) -> io::Result<()> {
+    let current = AssistConfig::load(dir)?;
+    let mut next = current.clone();
+    change(&mut next);
+    if next == current {
+        return Ok(());
+    }
+    next.save(dir)
+}
+
+// Same rules as aradgate_host_valid() in the assist module.
+fn is_valid_game_host(host: &str) -> bool {
+    let is_label = |label: &str| {
+        (1..=63).contains(&label.len())
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+    };
+    let is_numeric = host
+        .rsplit('.')
+        .next()
+        .is_some_and(|label| label.bytes().all(|b| b.is_ascii_digit()));
+    host.len() <= 253
+        && host.split('.').all(is_label)
+        && (!is_numeric || host.parse::<std::net::Ipv4Addr>().is_ok())
+        && !host.eq_ignore_ascii_case(ORIGINAL_GAME_HOST)
+}
+
+fn effective_game_host(gateway: &GatewayConfig, config: &LauncherConfig) -> String {
+    [&gateway.game_host, &config.game_host]
+        .into_iter()
+        .map(|host| host.trim())
+        .map(|host| host.strip_suffix('.').unwrap_or(host))
+        .find(|host| !host.is_empty())
+        .filter(|host| is_valid_game_host(host))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 // CreateProcessW expects UTF-16 `NAME=value\0...\0\0`, sorted by name.
@@ -282,8 +347,10 @@ pub fn prepare(
         prepare_pvf(&gateway, config, &dir.join(PVF_FILE), login.pvf_key)?;
     ensure_public_key(client, dir)?;
 
-    let needed = config.assist_enabled || encrypted_mode;
-    if let Err(e) = assist_install::sync(dir, &data_dir(dir), needed) {
+    let data = data_dir(dir);
+    let game_host = effective_game_host(&gateway, config);
+    let needed = config.assist_enabled || encrypted_mode || !game_host.is_empty();
+    if let Err(e) = assist_install::sync(dir, &data, needed) {
         // Windows locks the DLL while a game is running. An outdated or unneeded one must not
         // keep a second client from starting.
         if needed && !assist_install::is_installed(dir) {
@@ -293,12 +360,19 @@ pub fn prepare(
     if pvf_key.is_some() && !assist_install::is_installed(dir) {
         return Err(LaunchError::PvfModuleMissing);
     }
+    if let Err(e) = update_assist_ini(&data, |ini| ini.game_host.clone_from(&game_host)) {
+        // The environment overrides the file, but cannot override a stale host with none.
+        if game_host.is_empty() {
+            return Err(LaunchError::AssistSettings(e));
+        }
+    }
     Ok(LaunchPlan {
         executable,
         token,
         working_dir: dir.to_path_buf(),
         pvf_key,
         assist_enabled: config.assist_enabled,
+        game_host,
     })
 }
 
@@ -358,7 +432,7 @@ pub fn start(plan: &LaunchPlan) -> Result<(), LaunchError> {
         }
         // Elevation through UAC (ShellExecuteExW) starts the game with a fresh environment, so
         // the key would be lost. An elevated launcher never gets here.
-        if plan.pvf_key.is_some() {
+        if plan.pvf_key.is_some() || plan.persist_for_elevation().is_err() {
             return Err(LaunchError::NeedsAdministrator);
         }
         let parameters = wide(&plan.token);
@@ -500,6 +574,7 @@ mod tests {
             working_dir: PathBuf::from("C:\\My Games"),
             pvf_key: None,
             assist_enabled: true,
+            game_host: String::new(),
         };
         assert_eq!(plan.command_line(), "\"C:\\My Games\\DNF.exe\" QUJD");
     }
@@ -650,7 +725,8 @@ mod tests {
                 plan.environment(),
                 [
                     ("ARADGATE_PVF_KEY", Some(key.as_str())),
-                    ("ARADGATE_ASSIST", (!assist_enabled).then_some("off"))
+                    ("ARADGATE_ASSIST", (!assist_enabled).then_some("off")),
+                    ("ARADGATE_GAME_HOST", None),
                 ]
             );
             assert_eq!(proxy(&dir), PROXY);
@@ -724,6 +800,150 @@ mod tests {
         assert_eq!(proxy(&dir), older);
     }
 
+    fn host_settings(host: &str) -> Reply {
+        Reply::Status(200, format!(r#"{{"game_host":"{host}"}}"#).into())
+    }
+
+    fn assist_ini(dir: &TestDir) -> AssistConfig {
+        AssistConfig::load(&dir.path().join("aradgate")).unwrap()
+    }
+
+    #[test]
+    fn game_host_comes_from_the_gateway_first() {
+        let effective = |gateway: &str, local: &str| {
+            let gateway = GatewayConfig {
+                game_host: gateway.into(),
+                ..Default::default()
+            };
+            let config = LauncherConfig {
+                game_host: local.into(),
+                ..config()
+            };
+            effective_game_host(&gateway, &config)
+        };
+        assert_eq!(effective("", ""), "");
+        assert_eq!(effective("", "local.example.com"), "local.example.com");
+        assert_eq!(effective(" . ", "203.0.113.7"), "203.0.113.7");
+        assert_eq!(effective("gw.example.com", ""), "gw.example.com");
+        assert_eq!(
+            effective(" gw.example.com. ", "local.example.com"),
+            "gw.example.com"
+        );
+        assert_eq!(effective("gw.example.com:7001", "local.example.com"), "");
+        assert_eq!(effective("Start.DNF.tw.", ""), "");
+    }
+
+    #[test]
+    fn game_host_validation_matches_the_assist_module() {
+        let label = "a".repeat(63);
+        let longest = format!("{label}.{label}.{label}.{}", "a".repeat(61));
+        for host in ["a", "203.0.113.7", "1.example.com", "a-b.C2", &longest] {
+            assert!(is_valid_game_host(host), "{host}");
+        }
+        let long_label = "a".repeat(64);
+        let too_long = format!("{longest}a");
+        for host in [
+            "",
+            ".",
+            "a..b",
+            ".a",
+            "a.",
+            "-a",
+            "a-.b",
+            "a b",
+            "a:1",
+            "http://a",
+            "a_b",
+            "游戏.example.com",
+            "a\r\n[general]",
+            "256.0.0.1",
+            "1.2.3",
+            "01.2.3.4",
+            "7",
+            "start.dnf.tw",
+            "START.dnf.TW",
+            &long_label,
+            &too_long,
+        ] {
+            assert!(!is_valid_game_host(host), "{host:?}");
+        }
+    }
+
+    #[test]
+    fn game_host_needs_the_module_even_without_assist() {
+        let dir = game(None, true);
+        let plan = prepare_game(&dir, false, host_settings("game.example.com"), false).unwrap();
+        assert_eq!(proxy(&dir), PROXY);
+        assert_eq!(
+            plan.environment(),
+            [
+                ("ARADGATE_PVF_KEY", None),
+                ("ARADGATE_ASSIST", Some("off")),
+                ("ARADGATE_GAME_HOST", Some("game.example.com")),
+            ]
+        );
+        let ini = assist_ini(&dir);
+        assert_eq!(ini.game_host, "game.example.com");
+        assert!(ini.is_on(Switch::Enabled), "the player's choice is kept");
+
+        let plan = prepare_game(&dir, false, host_settings(""), false).unwrap();
+        assert_eq!(plan.game_host, "");
+        assert_eq!(proxy(&dir), INTEL);
+        assert_eq!(assist_ini(&dir), AssistConfig::default());
+    }
+
+    #[test]
+    fn game_host_sync_keeps_other_assist_settings() {
+        let dir = game(None, true);
+        let data = dir.path().join("aradgate");
+        let mut ini = AssistConfig::parse("[rules]\nsell_max_rarity=2\n");
+        ini.set(Switch::Sell, false);
+        ini.save(&data).unwrap();
+        prepare_game(&dir, true, host_settings("203.0.113.7"), false).unwrap();
+        let mut expected = ini.clone();
+        expected.game_host = "203.0.113.7".into();
+        assert_eq!(assist_ini(&dir), expected);
+        prepare_game(&dir, true, host_settings(""), false).unwrap();
+        assert_eq!(assist_ini(&dir), ini);
+    }
+
+    #[test]
+    fn assist_ini_is_not_created_without_a_game_host() {
+        let dir = game(None, true);
+        prepare_game(&dir, true, host_settings(""), false).unwrap();
+        assert!(!dir.path().join("aradgate").join(ASSIST_FILE).exists());
+    }
+
+    #[test]
+    fn unwritable_assist_ini_only_matters_for_a_stale_game_host() {
+        let dir = game(None, true);
+        let blocker = dir.path().join("aradgate/aradgate_assist.ini.tmp");
+        fs::create_dir(&blocker).unwrap();
+        let plan = prepare_game(&dir, true, host_settings("game.example.com"), false).unwrap();
+        assert_eq!(plan.game_host, "game.example.com");
+        assert!(plan.persist_for_elevation().is_err());
+        assert!(prepare_game(&dir, true, host_settings(""), false).is_ok());
+
+        fs::remove_dir(&blocker).unwrap();
+        prepare_game(&dir, true, host_settings("game.example.com"), false).unwrap();
+        fs::create_dir(&blocker).unwrap();
+        let result = prepare_game(&dir, true, host_settings(""), false);
+        assert!(matches!(result, Err(LaunchError::AssistSettings(_))));
+    }
+
+    #[test]
+    fn elevated_game_finds_everything_in_the_ini() {
+        for assist_enabled in [true, false] {
+            let dir = game(None, true);
+            let reply = host_settings("game.example.com");
+            let plan = prepare_game(&dir, assist_enabled, reply, false).unwrap();
+            plan.persist_for_elevation().unwrap();
+            let ini = assist_ini(&dir);
+            assert_eq!(ini.game_host, "game.example.com");
+            assert_eq!(ini.is_on(Switch::Enabled), assist_enabled);
+        }
+    }
+
     #[test]
     fn environment_block_layout() {
         let utf16 = |s: &str| s.encode_utf16().collect::<Vec<_>>();
@@ -749,6 +969,18 @@ mod tests {
             "Path=a;b=c\0\0"
         );
         assert_eq!(block(&[], &[]), "\0\0");
+        assert_eq!(
+            block(
+                &[("aradgate_game_host", "stale"), ("TEMP", "x")],
+                &[
+                    ("ARADGATE_PVF_KEY", Some("k:n")),
+                    ("ARADGATE_ASSIST", Some("off")),
+                    ("ARADGATE_GAME_HOST", Some("game.example.com")),
+                ]
+            ),
+            "ARADGATE_ASSIST=off\0ARADGATE_GAME_HOST=game.example.com\0\
+             ARADGATE_PVF_KEY=k:n\0TEMP=x\0\0"
+        );
     }
 
     #[test]

@@ -15,6 +15,7 @@
 #define ARADGATE_IN_DATA_DIR(file) ARADGATE_DATA_DIR "/" file
 #endif
 #define ARADGATE_CONFIG_MAX_BYTES (64u * 1024u)
+#define ARADGATE_GAME_HOST_SIZE 256
 
 #define ARADGATE_SWITCH_LIST(X)                                                          \
     X(general, enabled)                                                                  \
@@ -53,6 +54,7 @@ typedef struct {
     } rules;
     AradGateOffsets offsets;
     int skip_signature_check;
+    char game_host[ARADGATE_GAME_HOST_SIZE];
 } AradGateConfig;
 
 #define ARADGATE_RARITY_DEFAULT 1u

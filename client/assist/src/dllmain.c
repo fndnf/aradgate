@@ -1,6 +1,7 @@
 #include <windows.h>
 
 #include "features_0725.h"
+#include "host_redirect.h"
 #include "pvf_crypto.h"
 
 extern const volatile char ARADGATE_PROXY_MARKER[];
@@ -120,6 +121,7 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved) {
         /* DNF.exe may open Script.pvf as soon as DllMain has returned. */
         aradgate_pvf_crypto_init(stays);
         if (stays) {
+            aradgate_host_redirect_init(module);
             /* Safe under the loader lock: a new thread only starts after DllMain returns. */
             thread = CreateThread(NULL, 0, assist_is_off() ? aradgate_log_worker : aradgate_worker,
                                   module, 0, NULL);

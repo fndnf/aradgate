@@ -13,6 +13,8 @@ if(WIN32)
         src/dllmain.c
         src/extension.c
         src/features_0725.c
+        src/host_redirect.c
+        src/iat_hook.c
         src/memory_patch.c
         src/pvf_crypto.c
         ijl15.def
@@ -21,16 +23,17 @@ if(WIN32)
     set_target_properties(ijl15 PROPERTIES PREFIX "" OUTPUT_NAME "ijl15" SUFFIX ".dll")
 
     enable_testing()
-    add_executable(test_hooks src/pvf_crypto.c tests/test_hooks_win32.c)
+    add_executable(test_hooks src/iat_hook.c src/pvf_crypto.c tests/test_hooks_win32.c)
     target_include_directories(test_hooks PRIVATE src)
     target_compile_options(test_hooks PRIVATE -Wall -Wextra -Werror)
-    target_link_libraries(test_hooks PRIVATE ijl15)
+    target_link_libraries(test_hooks PRIVATE ijl15 ws2_32)
     add_test(NAME test_hooks COMMAND test_hooks)
 else()
     enable_testing()
     add_executable(test_assist
         src/config_ini.c
         src/extension.c
+        src/host_redirect.c
         src/pvf_crypto.c
         tests/test_assist.c
     )

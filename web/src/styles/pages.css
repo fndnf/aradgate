@@ -655,6 +655,7 @@
   .grid-2,
   .scopes,
   .assist-grid,
+  .input-action,
   .upload-form {
     grid-template-columns: minmax(0, 1fr);
   }

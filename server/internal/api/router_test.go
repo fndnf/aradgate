@@ -400,6 +400,23 @@ func TestLauncherBuildMatchesGatewayKey(t *testing.T) {
 	e.call(e.admin, "POST", "/api/v1/ops/launcher/build", req, 503)
 }
 
+func TestGatewayConfigGameHost(t *testing.T) {
+	e := newEnv(t, nil)
+	e.setup()
+	gameHost := func() any { return e.call(anon, "GET", "/api/v1/gateway/config", nil, 200)["game_host"] }
+	if got := gameHost(); got != "" {
+		t.Errorf("default game_host = %v", got)
+	}
+	const path = "/api/v1/ops/launcher/config"
+	if c := e.call(e.admin, "PUT", path, `{"game_host":" game.example.com. "}`, 200); c["game_host"] != "game.example.com" {
+		t.Errorf("%v", c)
+	}
+	e.call(e.admin, "PUT", path, `{"game_host":"http://game.example.com"}`, 400)
+	if got := gameHost(); got != "game.example.com" {
+		t.Errorf("game_host = %v", got)
+	}
+}
+
 func TestGameDatabaseDown(t *testing.T) {
 	e := newEnv(t, nil)
 	e.setup()

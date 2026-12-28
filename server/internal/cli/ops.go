@@ -371,6 +371,7 @@ func launcherCommands() *command {
 			out := fs.String("out", "", "output ZIP `path`")
 			name := fs.String("server-name", "", "server name; the saved setting if omitted")
 			gateway := fs.String("gateway-url", "", "gateway `URL` players connect to; the saved setting if omitted")
+			gameHost := fs.String("game-host", "", "game server `host` or IPv4 that start.dnf.tw is redirected to, empty for none; the saved setting if omitted")
 			noAssist := fs.Bool("no-assist", false, "leave out the client assist features")
 			publicKey := fs.Bool("include-publickey", false, "pack publickey.pem; the saved setting if omitted")
 			exeName := fs.String("exe-name", "", "`name` of the launcher .exe; the saved setting if omitted")
@@ -383,6 +384,9 @@ func launcherCommands() *command {
 					return usagef("--out is required")
 				}
 				extra := map[string]any{}
+				if c.isSet("game-host") {
+					extra["game_host"] = *gameHost
+				}
 				if c.isSet("include-publickey") {
 					extra["include_publickey"] = *publicKey
 				}

@@ -60,6 +60,17 @@ function gatewayProblem(value: string): string | null {
   return url.protocol === "http:" || url.protocol === "https:" ? null : "地址需要以 http:// 或 https:// 开头。";
 }
 
+function gameHostProblem(host: string): string | null {
+  if (!host) return null;
+  if (host.toLowerCase() === "start.dnf.tw") return "不能填 start.dnf.tw 本身，请填写你的游戏服域名或 IP。";
+  const labels = host.split(".");
+  const numeric = /^\d+$/.test(labels[labels.length - 1]);
+  const ok = numeric
+    ? labels.length === 4 && labels.every((l) => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)
+    : host.length <= 253 && labels.every((l) => /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?$/i.test(l));
+  return ok ? null : "只填域名或 IPv4 地址，不要带 http://、端口或路径。";
+}
+
 function exeName(value: string): string {
   const name = value.trim();
   if (!name) return api.DEFAULT_LAUNCHER_EXE;
@@ -100,12 +111,14 @@ function LauncherForm({ initial }: { initial: LauncherConfig }) {
     ...form,
     server_name: form.server_name.trim(),
     gateway_url: form.gateway_url.trim().replace(/\/+$/, ""),
+    game_host: form.game_host.trim().replace(/\.$/, ""),
     launcher_exe_name: exeName(form.launcher_exe_name ?? ""),
   };
   const dirty = JSON.stringify(cleaned) !== JSON.stringify(saved);
   const urlProblem = gatewayProblem(cleaned.gateway_url);
+  const hostProblem = gameHostProblem(cleaned.game_host);
   const nameProblem = exeProblem(exeName(form.launcher_exe_name ?? ""));
-  const valid = cleaned.server_name !== "" && !urlProblem && !nameProblem;
+  const valid = cleaned.server_name !== "" && !urlProblem && !hostProblem && !nameProblem;
 
   const save = async () => {
     await api.saveLauncherConfig(cleaned);
@@ -189,6 +202,34 @@ function LauncherForm({ initial }: { initial: LauncherConfig }) {
               )}
             </Field>
           </div>
+          <Field
+            label="游戏服地址（免改 hosts）"
+            error={hostProblem}
+            hint={
+              <>
+                填入后会在游戏进程内自动将 <code>start.dnf.tw</code> 重定向到此域名/IP，玩家无需手动修改系统 <code>hosts</code>
+                。若网关走了 CDN 反代，请填游戏服直连域名或 IP。
+              </>
+            }
+          >
+            {(p) => (
+              <div className="input-action">
+                <input
+                  {...p}
+                  className="input"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="例如 game.example.com 或 203.0.113.10（留空则沿用系统 hosts）"
+                  value={form.game_host}
+                  onChange={(e) => set("game_host", e.target.value)}
+                />
+                <Button disabled={!!urlProblem} onClick={() => set("game_host", new URL(cleaned.gateway_url).hostname)}>
+                  填入网关主机名
+                </Button>
+              </div>
+            )}
+          </Field>
           <Field label="公告" hint="显示在登录器首页，可以留空。">
             {(p) => (
               <textarea
@@ -294,13 +335,14 @@ function LauncherForm({ initial }: { initial: LauncherConfig }) {
             exe={cleaned.launcher_exe_name || api.DEFAULT_LAUNCHER_EXE}
             assist={form.include_assist}
             encrypt={pvfMode === "encrypt"}
+            gameHost={hostProblem ? "" : cleaned.game_host}
             publicKey={form.include_publickey ?? false}
           />
           {error && <Notice>{error}</Notice>}
           <Button variant="primary" icon="download" busy={busy === "build"} disabled={!valid || busy !== null} onClick={() => void build()}>
             一键生成并下载登录器 ZIP
           </Button>
-          {!valid && <p className="field-hint">先填写服务器名称、有效的网关地址和登录器文件名。</p>}
+          {!valid && <p className="field-hint">先填写服务器名称、有效的网关地址和登录器文件名，并修正标红的内容。</p>}
           {valid && dirty && <p className="field-hint">生成前会先保存当前修改。</p>}
         </div>
       </Panel>
@@ -312,24 +354,32 @@ function ZipContents({
   exe,
   assist,
   encrypt,
+  gameHost,
   publicKey,
 }: {
   exe: string;
   assist: boolean;
   encrypt: boolean;
+  gameHost: string;
   publicKey: boolean;
 }) {
-  const dll = assist || encrypt;
+  const dll = assist || encrypt || gameHost !== "";
+  const redirect = gameHost && `start.dnf.tw → ${gameHost}`;
+  const dllDetail = [
+    assist && "内辅模块",
+    encrypt && (assist ? "并负责解密 PVF" : "透明加密需要，自动附带，用于解密 PVF"),
+    redirect && `${assist || encrypt ? "并" : "免改 hosts 需要，自动附带，"}在游戏进程内重定向 ${redirect}`,
+  ];
   const files: [path: string, detail: string][] = [
     [exe, "登录器，玩家双击运行"],
     ["aradgate/launcher.json", "网关地址和公告等配置"],
     ...(dll
       ? ([
+          ["aradgate/assist_x86.dll", dllDetail.filter(Boolean).join("，")],
           [
-            "aradgate/assist_x86.dll",
-            assist && encrypt ? "内辅模块，并负责解密 PVF" : encrypt ? "透明加密需要，自动附带，用于解密 PVF" : "内辅模块",
+            "aradgate/aradgate_assist.ini",
+            [assist ? "内辅默认开关" : "模块配置", redirect && `域名重定向 ${redirect}`].filter(Boolean).join("，"),
           ],
-          ["aradgate/aradgate_assist.ini", assist ? "内辅默认开关" : "模块配置"],
         ] satisfies [string, string][])
       : []),
     ...(publicKey ? ([["publickey.pem", "登录公钥"]] satisfies [string, string][]) : []),

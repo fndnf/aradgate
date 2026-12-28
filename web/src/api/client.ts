@@ -151,6 +151,7 @@ function toLauncherConfig(raw: unknown): LauncherConfig {
   return {
     server_name: str(o, "server_name"),
     gateway_url: str(o, "gateway_url"),
+    game_host: str(o, "game_host"),
     announcement: str(o, "announcement"),
     hot_update_enabled: bool(o, "hot_update_enabled") ?? false,
     include_assist: bool(o, "include_assist") ?? true,

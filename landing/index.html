@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PvfForge × AradGate — 开源阿拉德工具链</title>
+  <meta name="description" content="PvfForge 与 AradGate 组成的新一代开源工具链：无损 Script.pvf 可视化直改与实时 MCP，衔接容器化登录网关、Web 运维、GM/CDK 与纯净客户端分发。" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Top DNF Channel HUD Navigation -->
+  <header class="hud-header" id="top">
+    <div class="container hud-inner">
+      <a href="#top" class="brand" aria-label="PvfForge × AradGate 首页">
+        <span class="brand-slot" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M5 27V15.5C5 9.1 9.9 4.5 16 4.5s11 4.6 11 11V27h-5.2V16c0-3.4-2.4-6-5.8-6s-5.8 2.6-5.8 6v11H5z" fill="currentColor"/>
+            <path d="M16 14.5l3 4.8L16 27l-3-7.7 3-4.8z" fill="#ff9e3d"/>
+          </svg>
+        </span>
+        <span class="brand-meta">
+          <strong class="serif">PvfForge <span class="gold-x">×</span> AradGate</strong>
+          <small class="mono"><span class="ch-ping">●</span> 顺畅 · APACHE-2.0</small>
+        </span>
+      </a>
+
+      <nav class="hud-nav" aria-label="频道导航">
+        <a href="#set-bonus">套装总览</a>
+        <a href="#pvfforge"><span class="ch-code mono">CH.01</span> PvfForge</a>
+        <a href="#aradgate"><span class="ch-code mono">CH.02</span> AradGate</a>
+        <a href="#ai"><span class="ch-code mono">CH.03</span> AI 秘法</a>
+        <a href="#quickstart"><span class="ch-code mono">CH.04</span> 启程任务</a>
+      </nav>
+
+      <div class="hud-actions">
+        <a class="nav-repo" href="https://github.com/fndnf/pvfforge" target="_blank" rel="noopener noreferrer">PvfForge ↗</a>
+        <a class="dnf-btn dnf-btn-epic dnf-btn-sm" href="https://github.com/fndnf/aradgate" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="展开频道菜单" aria-expanded="false">
+          <span></span><span></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-drawer" id="mobileMenu" hidden>
+      <a href="#set-bonus">双核套装总览</a>
+      <a href="#pvfforge">CH.01 · PvfForge 锻造工坊</a>
+      <a href="#aradgate">CH.02 · AradGate 阿拉德之门</a>
+      <a href="#ai">CH.03 · AI Agent 协同</a>
+      <a href="#quickstart">CH.04 · 启程主线任务</a>
+      <div class="mobile-drawer-links">
+        <a class="dnf-btn dnf-btn-bronze" href="https://github.com/fndnf/pvfforge" target="_blank" rel="noopener noreferrer">PvfForge</a>
+        <a class="dnf-btn dnf-btn-epic" href="https://github.com/fndnf/aradgate" target="_blank" rel="noopener noreferrer">AradGate</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero with Epic Drop Beam & Original Arad Key Art -->
+    <section class="hero">
+      <div class="hero-backdrop" aria-hidden="true">
+        <img class="hero-art" src="./assets/hero-epic-gate.jpg" alt="" />
+        <div class="epic-beam"></div>
+        <div class="hero-scrim"></div>
+        <canvas class="ember-canvas" id="emberCanvas"></canvas>
+      </div>
+
+      <div class="container hero-content">
+        <div class="hero-copy">
+          <div class="epic-drop-banner">
+            <span class="rarity-tag rarity-epic">[史诗]</span>
+            <span>Apache-2.0 开源 · 新一代 AI Agent 工具链</span>
+          </div>
+
+          <h1 class="hero-title serif">
+            <span class="epic-glow-text">锻造阿拉德，重铸工具链</span>
+            <span class="hero-subline">从无损 PVF 编辑到全容器化开服运维</span>
+          </h1>
+
+          <p class="hero-lead">
+            <strong>PvfForge</strong> 以单文件无损引擎直改 <code>Script.pvf</code>、浏览 NPK/ANI 贴图并内置实时 MCP；
+            <strong>AradGate</strong> 以容器化登录网关、Web 运维、GM/CDK 与纯净客户端打包打通上线闭环。
+          </p>
+
+          <div class="hero-cta">
+            <a class="dnf-btn dnf-btn-epic dnf-btn-lg" href="#quickstart">
+              <span>接受启程任务</span>
+              <span aria-hidden="true">→</span>
+            </a>
+            <a class="dnf-btn dnf-btn-bronze dnf-btn-lg" href="#set-bonus">
+              <span>查看装备套装</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- DNF Framed Live App Preview -->
+        <div class="dnf-window hero-window">
+          <span class="rivet r-tl" aria-hidden="true"></span>
+          <span class="rivet r-tr" aria-hidden="true"></span>
+          <span class="rivet r-bl" aria-hidden="true"></span>
+          <span class="rivet r-br" aria-hidden="true"></span>
+
+          <div class="dnf-window-bar">
+            <div class="win-title mono">
+              <span class="epic-gem" aria-hidden="true">◆</span>
+              <span id="heroBarTitle">装备词典 · PvfForge 桌面端</span>
+            </div>
+            <div class="dnf-tabs-pill" role="tablist" aria-label="界面预览切换">
+              <button class="dnf-pill-btn is-active" type="button" role="tab" aria-selected="true" data-hero-view="pvfforge">
+                PvfForge 锻造台
+              </button>
+              <button class="dnf-pill-btn" type="button" role="tab" aria-selected="false" data-hero-view="aradgate">
+                AradGate 运维台
+              </button>
+            </div>
+            <span class="win-meta mono" id="heroBarBadge">MYGO NATIVE UI</span>
+          </div>
+
+          <!-- View 1: Real PvfForge Screenshot (Authentic DNF Item Card Inside!) -->
+          <div class="hero-view is-active" data-hero-panel="pvfforge">
+            <img
+              src="./assets/pvfforge/01-equipment-preview.png"
+              alt="PvfForge 仿游戏装备预览与所见即所得直改界面"
+              class="hero-shot"
+              data-zoom-src="./assets/pvfforge/01-equipment-preview.png"
+              data-zoom-title="PvfForge — 仿游戏装备预览、套装展示与所见即所得直改"
+            />
+          </div>
+
+          <!-- View 2: DNF-styled AradGate Ops Console -->
+          <div class="hero-view" data-hero-panel="aradgate">
+            <div class="hero-console">
+              <aside class="hc-sidebar">
+                <div class="hc-brand serif">
+                  <span class="epic-gem">◆</span>
+                  <strong>AradGate</strong>
+                </div>
+                <ul class="hc-nav">
+                  <li class="is-on">PVF 版本与护盾</li>
+                  <li>频道实时日志</li>
+                  <li>GM 角色与背包</li>
+                  <li>CDK 礼包兑换</li>
+                  <li>纯净登录器打包</li>
+                  <li>城镇假人系统</li>
+                  <li>安全审计记录</li>
+                </ul>
+                <div class="hc-foot mono">TOTP 2FA · 已认证</div>
+              </aside>
+              <div class="hc-main">
+                <div class="hc-head">
+                  <div>
+                    <span class="hc-kicker mono">CHANNEL STATUS · CAIN_11</span>
+                    <h3 class="serif">Script.pvf 原子发布与 ChaCha20 加密</h3>
+                  </div>
+                  <span class="hc-status mono">● 顺畅 · v14</span>
+                </div>
+                <div class="hc-stats">
+                  <div class="hc-stat">
+                    <span class="hc-label">现网归档版本</span>
+                    <strong class="mono r-epic">v14 · 9f4a…c21e</strong>
+                  </div>
+                  <div class="hc-stat">
+                    <span class="hc-label">FTS5 物品索引</span>
+                    <strong class="mono r-blue">78,322 items</strong>
+                  </div>
+                  <div class="hc-stat">
+                    <span class="hc-label">客户端保护模式</span>
+                    <strong class="mono r-unique">ChaCha20 (encrypt)</strong>
+                  </div>
+                </div>
+                <pre class="hc-log mono"><code><span class="t-dim">14:22:01</span> <span class="t-gold">[ops]</span>    同步 /data/pvf/v14/Script.pvf → /home/neople/game/Script.pvf
+<span class="t-dim">14:22:02</span> <span class="t-blue">[fts5]</span>   本地直读构建 SQLite FTS5 物品索引完成 (78,322 items, 1.4s)
+<span class="t-dim">14:22:02</span> <span class="t-unique">[shield]</span> ChaCha20 客户端加密缓存就绪 · 服务端始终保留明文
+<span class="t-dim">14:22:03</span> <span class="t-blue">[docker]</span> exec: supervisorctl restart dnf_channel:* (MySQL 保持在线)
+<span class="t-dim">14:22:08</span> <span class="t-ok">[ready]</span>  cain_11 listening on :10011 · backup_version_id=v13</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SIGNATURE DNF SECTION: Authentic Dual Equipment Tooltip + [套装效果] -->
+    <section class="section" id="set-bonus">
+      <div class="container">
+        <div class="section-heading center">
+          <span class="dnf-kicker mono">[ 史诗套装 · 2/2 已激活 ]</span>
+          <h2 class="serif">双核套装：从锻造到开服的完整闭环</h2>
+          <p>像搭配毕业装备一样组合你的工具链——既可独立使用，凑齐两件更能解锁 AI Agent 全链路套装效果。</p>
+        </div>
+
+        <div class="tooltip-pair">
+          <!-- Equipment Card 1: PvfForge -->
+          <article class="item-tooltip">
+            <div class="tt-header">
+              <div class="item-icon-box icon-epic">
+                <svg viewBox="0 0 36 36" fill="none">
+                  <path d="M6 12h24l-3 7H11l-5-7z" fill="#ffb400" fill-opacity="0.22" stroke="#ffb400" stroke-width="1.6"/>
+                  <path d="M12 19h12l2 8H10l2-8z" fill="#ffb400" fill-opacity="0.14" stroke="#f5d07a" stroke-width="1.5"/>
+                  <path d="M18 5l2.5 4.5h-5L18 5z" fill="#ff9e3d"/>
+                </svg>
+                <span class="icon-corner-lv mono">Go</span>
+              </div>
+              <div class="tt-title-wrap">
+                <h3 class="r-epic">PvfForge：无损锻造工坊</h3>
+                <div class="tt-sub mono">
+                  <span class="r-epic">史诗</span>
+                  <span>辅助装备 · 桌面工具链</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="tt-divider"></div>
+
+            <dl class="tt-meta">
+              <div><dt>适配平台</dt><dd>macOS (ARM64/Intel) · Windows (x64/ARM64)</dd></div>
+              <div><dt>运行依赖</dt><dd>0 运行时（单文件绿色免安装）</dd></div>
+              <div><dt>开源协议</dt><dd>Apache License 2.0</dd></div>
+            </dl>
+
+            <div class="tt-divider"></div>
+
+            <ul class="tt-stats">
+              <li>无损重打包吞吐量 <strong>+422,000 文件/秒级</strong></li>
+              <li>内置清洗技术知识库 <strong>+3,979 篇</strong></li>
+              <li>内置 Nut 引擎 API 声明 <strong>+766 条</strong></li>
+              <li>本地 Streamable HTTP MCP 实时联动 <strong>+100%</strong></li>
+              <li>零依赖解码 NPK/IMG (v1~v6/DDS) 与 ANI 动画</li>
+            </ul>
+
+            <div class="tt-divider"></div>
+
+            <p class="tt-flavor">「原包全程只读，所见即所得直改，经 Diff 与可逆编码门禁安全打包。」</p>
+            <div class="tt-actions">
+              <a class="gold-link" href="#pvfforge">检阅工坊实机 →</a>
+              <a class="muted-link" href="https://github.com/fndnf/pvfforge/releases" target="_blank" rel="noopener noreferrer">下载绿色版</a>
+            </div>
+          </article>
+
+          <!-- Equipment Card 2: AradGate -->
+          <article class="item-tooltip">
+            <div class="tt-header">
+              <div class="item-icon-box icon-epic">
+                <svg viewBox="0 0 36 36" fill="none">
+                  <path d="M8 29V17C8 11.4 12.4 7 18 7s10 4.4 10 10v12h-4.8V17.5c0-3-2.2-5.4-5.2-5.4s-5.2 2.4-5.2 5.4V29H8z" fill="#ffb400" fill-opacity="0.22" stroke="#ffb400" stroke-width="1.6"/>
+                  <path d="M18 16l3.2 5.2L18 29l-3.2-7.8L18 16z" fill="#ff9e3d"/>
+                </svg>
+                <span class="icon-corner-lv mono">Docker</span>
+              </div>
+              <div class="tt-title-wrap">
+                <h3 class="r-epic">AradGate：阿拉德之门</h3>
+                <div class="tt-sub mono">
+                  <span class="r-epic">史诗</span>
+                  <span>魔法石 · 网关与运维平台</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="tt-divider"></div>
+
+            <dl class="tt-meta">
+              <div><dt>部署形态</dt><dd>Docker Compose（兼容双 DB 拓扑 + Caddy HTTPS）</dd></div>
+              <div><dt>鉴权安全</dt><dd>Argon2id + RFC 6238 TOTP (2FA)</dd></div>
+              <div><dt>开源协议</dt><dd>Apache License 2.0</dd></div>
+            </dl>
+
+            <div class="tt-divider"></div>
+
+            <ul class="tt-stats">
+              <li>开源登录网关自动补齐 9 张账号表 <strong>+RSA-2048</strong></li>
+              <li>客户端三档 PVF 保护 <strong>+ChaCha20 透明解密</strong></li>
+              <li>原生 Rust 登录器 &amp; 开源 C11 ijl15 <strong>+免改 hosts</strong></li>
+              <li>本地直读 FTS5 索引 + 6 容器 61B 无损背包 &amp; CDK</li>
+              <li>纯 Go 城镇假人状态机与 GM 群发自动隔离</li>
+            </ul>
+
+            <div class="tt-divider"></div>
+
+            <p class="tt-flavor">「单一 API 事实源守护现网与数据库，全程免 SSH，一键原子回滚。」</p>
+            <div class="tt-actions">
+              <a class="gold-link" href="#aradgate">进入运维中枢 →</a>
+              <a class="muted-link" href="https://github.com/fndnf/aradgate" target="_blank" rel="noopener noreferrer">查看源码</a>
+            </div>
+          </article>
+        </div>
+
+        <!-- Authentic Green [套装效果] Box -->
+        <div class="set-bonus-box">
+          <div class="set-bonus-head">
+            <span class="r-set">[套装效果] 开源全链路双核套装</span>
+            <span class="set-count mono">已激活 2 / 2</span>
+          </div>
+          <ul class="set-bonus-list">
+            <li>
+              <span class="set-tier mono">[2] 套装效果</span>
+              <span><strong>新一代 AI Agent 协同能力</strong>：上游 PvfForge MCP 实时协同改包，下游 AradGate CLI + Skill 经 <code>--dry-run</code> 预演门禁原子部署与发奖。</span>
+            </li>
+            <li>
+              <span class="set-tier mono">[2] 套装效果</span>
+              <span><strong>全链路安全护栏</strong>：原包只读暂存、编码防乱码拦截、现网版本归档秒级回滚、三级在线写库保护与全量审计。</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="dnf-divider" aria-hidden="true"><span>◆</span></div>
+
+    <!-- CH.01: PvfForge -->
+    <section class="section" id="pvfforge">
+      <div class="container">
+        <div class="chapter-head">
+          <div>
+            <span class="dnf-kicker mono">CH.01 · 铁匠铺 / PVFFORGE</span>
+            <h2 class="serif">单文件绿色锻造台，所见即所得直改 PVF</h2>
+          </div>
+          <div class="chapter-actions">
+            <a class="gold-link" href="https://github.com/fndnf/pvfforge/releases" target="_blank" rel="noopener noreferrer">下载预编译版 →</a>
+            <a class="muted-link" href="https://github.com/fndnf/pvfforge" target="_blank" rel="noopener noreferrer">GitHub 源码</a>
+          </div>
+        </div>
+
+        <div class="gallery-split">
+          <div class="gallery-nav" role="tablist" aria-label="PvfForge 界面特性">
+            <button class="gallery-slot is-active" type="button" role="tab" aria-selected="true" data-shot="0">
+              <span class="rarity-pill rp-epic mono">史诗</span>
+              <div>
+                <strong>汉化目录树与代码同步</strong>
+                <p>自动标注目录职责与品级配色，支持路径与简繁体混合检索及语法高亮诊断。</p>
+              </div>
+            </button>
+
+            <button class="gallery-slot" type="button" role="tab" aria-selected="false" data-shot="1">
+              <span class="rarity-pill rp-unique mono">神器</span>
+              <div>
+                <strong>NPK 贴图与 ANI 动画浏览</strong>
+                <p>零外部依赖解码 IMG v1~v6、DDS DXT1/3/5 与 .ani 帧动画，支持缩放与 PNG 导出。</p>
+              </div>
+            </button>
+
+            <button class="gallery-slot" type="button" role="tab" aria-selected="false" data-shot="2">
+              <span class="rarity-pill rp-rare mono">稀有</span>
+              <div>
+                <strong>内置技术知识库与 Nut API</strong>
+                <p>内置 3,979 篇清洗文档、字段词典与 766 条 Nut API，SQLite FTS5 离线秒查。</p>
+              </div>
+            </button>
+
+            <button class="gallery-slot" type="button" role="tab" aria-selected="false" data-shot="3">
+              <span class="rarity-pill rp-set mono">传承</span>
+              <div>
+                <strong>桌面内置实时 HTTP MCP</strong>
+                <p>一键启动本地 MCP 服务，AI Agent 改动实时同步到可视化预览与 Diff 审查。</p>
+              </div>
+            </button>
+
+            <button class="gallery-slot" type="button" role="tab" aria-selected="false" data-shot="4">
+              <span class="rarity-pill rp-epic mono">史诗</span>
+              <div>
+                <strong>仿游戏装备预览与直改</strong>
+                <p>直接点击卡片修改名称、品级、属性与说明，实时联动代码与三类套装跳转。</p>
+              </div>
+            </button>
+          </div>
+
+          <div class="gallery-stage">
+            <div class="dnf-window">
+              <span class="rivet r-tl" aria-hidden="true"></span>
+              <span class="rivet r-tr" aria-hidden="true"></span>
+              <span class="rivet r-bl" aria-hidden="true"></span>
+              <span class="rivet r-br" aria-hidden="true"></span>
+
+              <div class="dnf-window-bar">
+                <span class="win-title mono" id="shotTitle">PvfForge — 汉化目录树与代码视图双向同步</span>
+                <button class="zoom-btn mono" id="shotZoomBtn" type="button">放大检阅 ⤢</button>
+              </div>
+              <div class="gallery-viewport">
+                <img
+                  id="shotImage"
+                  src="./assets/pvfforge/02-directory-code.png"
+                  alt="PvfForge 汉化目录树与代码视图双向同步"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="spec-grid">
+          <div class="spec-tile">
+            <h4 class="r-epic">无损 PVF 内核</h4>
+            <p>CRC32 / ROL32 与 5 字节脚本 token 双向编解码，Raw Passthrough 秒级重打包；自动识别 Big5/GBK/CP949/SJIS/UTF-8 拦截乱码。</p>
+          </div>
+          <div class="spec-tile">
+            <h4 class="r-unique">安全暂存与门禁</h4>
+            <p>原包始终只读；统一/分栏 Diff、前后卡片对比、语法与引用多维校验门禁，支持按文件、按事务或全量回滚。</p>
+          </div>
+          <div class="spec-tile">
+            <h4 class="r-rare">双 PVF 跨端搬运</h4>
+            <p>挂载只读参考 PVF，执行语义 Diff 与带依赖解析的一键搬运；覆盖装备、NPC、商店、掉落、任务、2D 地图与技能树。</p>
+          </div>
+          <div class="spec-tile">
+            <h4 class="r-set">PVF &amp; 贴图瘦身</h4>
+            <p>分级扫描孤儿文件、僵尸 <code>.lst</code> 与客户端冗余贴图，先出报告勾选确认后再原子清理或安全导出增量补丁。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="dnf-divider" aria-hidden="true"><span>◆</span></div>
+
+    <!-- CH.02: AradGate -->
+    <section class="section" id="aradgate">
+      <div class="container">
+        <div class="chapter-head">
+          <div>
+            <span class="dnf-kicker mono">CH.02 · 赛丽亚运维台 / ARADGATE</span>
+            <h2 class="serif">全容器化网关、GM/CDK 与纯净客户端分发</h2>
+          </div>
+          <div class="chapter-actions">
+            <a class="gold-link" href="#quickstart">Docker 部署指南 →</a>
+            <a class="muted-link" href="https://github.com/fndnf/aradgate" target="_blank" rel="noopener noreferrer">GitHub 源码</a>
+          </div>
+        </div>
+
+        <div class="dnf-window workbench">
+          <span class="rivet r-tl" aria-hidden="true"></span>
+          <span class="rivet r-tr" aria-hidden="true"></span>
+          <span class="rivet r-bl" aria-hidden="true"></span>
+          <span class="rivet r-br" aria-hidden="true"></span>
+
+          <div class="wb-tabs" role="tablist" aria-label="AradGate 功能模块">
+            <button class="wb-tab is-active" type="button" role="tab" aria-selected="true" data-console="pvf">PVF 发布与护盾</button>
+            <button class="wb-tab" type="button" role="tab" aria-selected="false" data-console="gm">GM 背包 &amp; CDK</button>
+            <button class="wb-tab" type="button" role="tab" aria-selected="false" data-console="launcher">纯净登录器打包</button>
+            <button class="wb-tab" type="button" role="tab" aria-selected="false" data-console="bot">城镇假人与安全</button>
+          </div>
+
+          <!-- Panel 1 -->
+          <div class="wb-panel is-active" data-console-panel="pvf">
+            <div class="wb-grid">
+              <div class="wb-info">
+                <h3 class="serif">原子部署、一键回滚与 ChaCha20 透明护盾</h3>
+                <p>浏览器流式上传 <code>Script.pvf</code> 自动归档历史版本并本地直读刷新 SQLite FTS5 物品索引；同容器 DB 下通过 <code>exec</code> 无感重启频道，不中断数据库。</p>
+                <div class="protect-pills" role="radiogroup" aria-label="客户端 PVF 保护模式">
+                  <button type="button" class="protect-btn" data-protect="none">none · 明文</button>
+                  <button type="button" class="protect-btn" data-protect="verify">verify · 校验</button>
+                  <button type="button" class="protect-btn is-selected" data-protect="encrypt">encrypt · ChaCha20</button>
+                </div>
+                <p class="protect-note" id="protectDesc">
+                  <strong>RFC 8439 ChaCha20 流式加密</strong>：服务端始终保留明文，登录时经内存下发密钥，开源 <code>ijl15.dll</code> 在 <code>DllMain</code> 读取并擦除环境变量，透明解密零落盘。
+                </p>
+              </div>
+              <div class="wb-screen">
+                <div class="wb-screen-bar mono">
+                  <span>频道实时日志 · SSE</span>
+                  <span class="t-ok">● LIVE</span>
+                </div>
+                <pre class="mono"><code><span class="t-dim">14:22:01</span> <span class="t-gold">[ops]</span>    sync v14 Script.pvf → /home/neople/game/Script.pvf
+<span class="t-dim">14:22:02</span> <span class="t-blue">[fts5]</span>   indexed 78,322 items directly from Script.pvf (1.4s)
+<span class="t-dim">14:22:02</span> <span class="t-unique">[shield]</span> ChaCha20 client cache ready (zero header overhead)
+<span class="t-dim">14:22:03</span> <span class="t-blue">[docker]</span> exec: supervisorctl restart dnf_channel:*
+<span class="t-dim">14:22:08</span> <span class="t-ok">[ready]</span>  cain_11 listening on :10011 · rollback=v13</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 2: DNF Inventory Grid Feel -->
+          <div class="wb-panel" data-console-panel="gm">
+            <div class="wb-grid">
+              <div class="wb-info">
+                <h3 class="serif">三级在线写库保护 + 6 容器无损背包 + 防刷单 CDK</h3>
+                <p>角色在线自动拦截高危写库；61 字节背包槽位编辑保留全部未知原始字节，附魔精准写入 <code>extend_info</code>；CDK 采用 SQLite 原子预占防并发刷单，配套玩家页 <code>/redeem</code>。</p>
+                <div class="dnf-chips mono">
+                  <span>mail_direct</span>
+                  <span>require_offline</span>
+                  <span>force_online</span>
+                  <span>/redeem</span>
+                </div>
+              </div>
+              <div class="wb-screen">
+                <div class="wb-screen-bar mono">
+                  <span>6 容器背包检视 · JSON 备份导出</span>
+                  <span class="t-ok">● 角色已离线</span>
+                </div>
+                <div class="inv-list">
+                  <div class="inv-row inv-epic">
+                    <span class="inv-badge mono">史诗</span>
+                    <div>
+                      <strong>无影剑-艾雷诺</strong>
+                      <small>装备栏 · +12 强化 · 61B 原始字节无损保留</small>
+                    </div>
+                  </div>
+                  <div class="inv-row inv-unique">
+                    <span class="inv-badge mono">神器</span>
+                    <div>
+                      <strong>骸麒的骨戒</strong>
+                      <small>背包 · 本地 FTS5 物品词典秒查 ID</small>
+                    </div>
+                  </div>
+                  <div class="inv-row inv-rare">
+                    <span class="inv-badge mono">稀有</span>
+                    <div>
+                      <strong>传承：大地女神的羊毛长袍</strong>
+                      <small>账号金库 · 支持 JSON 一键导出备份</small>
+                    </div>
+                  </div>
+                  <div class="inv-row inv-set">
+                    <span class="inv-badge mono">礼包</span>
+                    <div>
+                      <strong>周末庆典 CDK 组合奖励</strong>
+                      <small>一码一用 / 通用码 · TXT/CSV 导出</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 3 -->
+          <div class="wb-panel" data-console-panel="launcher">
+            <div class="wb-grid">
+              <div class="wb-info">
+                <h3 class="serif">不加壳 Rust 登录器 + 开源 C11 0725 内辅，免改 hosts</h3>
+                <p>Docker 构建时交叉编译 Windows x64 / ARM64 登录器与 Win32 x86 <code>ijl15.dll</code>，打包零运行时 PE 改写。配置 <code>game_host</code> 即可进程内透明重定向域名，解压即玩。</p>
+                <div class="dnf-chips mono">
+                  <span>Win x64 / ARM64</span>
+                  <span>零运行时改写</span>
+                  <span>特征码护栏</span>
+                  <span>自动备份原 DLL</span>
+                </div>
+              </div>
+              <div class="wb-screen">
+                <div class="wb-screen-bar mono">
+                  <span>AradGate-Launcher-win-x64.zip</span>
+                  <span class="t-gold">◆ CLEAN BUILD</span>
+                </div>
+                <pre class="mono"><code>├── AradLauncher.exe            <span class="t-ok"># 原生 Rust Win32，不加壳零报毒</span>
+└── aradgate/
+    ├── launcher.json           <span class="t-gold"># gateway_url + game_host（免改 hosts）</span>
+    ├── aradgate_assist.ini     <span class="t-blue"># 顺图 / 自动拾取 / 分解 / 史诗免确认</span>
+    └── assist_x86.dll          <span class="t-unique"># 开源 C11 ijl15 代理（特征码校验）</span>
+
+<span class="t-dim"># 首次启动自动备份原版 ijl15.dll → ijl15_orig.dll</span>
+<span class="t-dim"># 默认不暴露 publickey.pem，登录时静默拉取并隐藏</span></code></pre>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 4 -->
+          <div class="wb-panel" data-console-panel="bot">
+            <div class="wb-grid">
+              <div class="wb-info">
+                <h3 class="serif">纯 Go 城镇假人 + TOTP 2FA + 全链路审计</h3>
+                <p>纯 Go 实现协议加解密与城镇假人状态机（批量上下线、重启自恢复、站街行走与喊话气泡），自动纳入 GM 与群发邮件排除名单；后台强制 Argon2id + RFC 6238 TOTP，内置 Caddy 自动 HTTPS。</p>
+                <div class="dnf-chips mono">
+                  <span>14-Cipher 协议</span>
+                  <span>exclude_bots=true</span>
+                  <span>Argon2id + TOTP</span>
+                  <span>Caddy HTTPS</span>
+                </div>
+              </div>
+              <div class="wb-screen">
+                <div class="wb-screen-bar mono">
+                  <span>安全边界与审计快照</span>
+                  <span class="t-ok">● VERIFIED</span>
+                </div>
+                <pre class="mono"><code><span class="t-gold">auth</span>      Argon2id + RFC 6238 TOTP (±1 步重放防护)
+<span class="t-gold">recovery</span>  宿主机独占 aradgate-server reset-totp
+<span class="t-gold">gateway</span>   自动初始化 9 张账号基础表 · RSA-2048 凭证
+<span class="t-gold">bots</span>      bot_registry 托管隔离 · GM 列表与群发默认过滤
+<span class="t-gold">topology</span>  兼容同容器 DB 与外部独立 DB · Caddy 自动 TLS</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="dnf-divider" aria-hidden="true"><span>◆</span></div>
+
+    <!-- CH.03: AI Agent Synergy + DNF Skill Hotbar Guardrails -->
+    <section class="section" id="ai">
+      <div class="container">
+        <div class="section-heading center">
+          <span class="dnf-kicker mono">CH.03 · AI AGENT 秘法协同</span>
+          <h2 class="serif">新一代工具链，原生支持 AI Agent 能力</h2>
+          <p>无缝接入 Claude Code、Cursor 与 T3 Code。上游经 PvfForge MCP 协同改包，下游经 AradGate CLI + Skill 安全运维。</p>
+        </div>
+
+        <div class="codex-grid">
+          <div class="dnf-panel">
+            <div class="codex-head">
+              <div>
+                <span class="rarity-tag rarity-unique">[神器 · 上游]</span>
+                <h3 class="serif">PvfForge 实时 HTTP MCP</h3>
+              </div>
+              <button class="copy-btn mono" type="button" data-copy-target="codeMcp">复制</button>
+            </div>
+            <pre class="mono" id="codeMcp"><code>{
+  "mcpServers": {
+    "pvfforge": {
+      "type": "http",
+      "url": "http://127.0.0.1:27810/mcp"
+    }
+  }
+}</code></pre>
+            <p class="codex-foot">桌面端一键开启本地 MCP 服务，AI 查内置知识库并写入隔离暂存区，改动实时呈现在可视化预览与 Diff 审查中。</p>
+          </div>
+
+          <div class="dnf-panel">
+            <div class="codex-head">
+              <div>
+                <span class="rarity-tag rarity-epic">[史诗 · 下游]</span>
+                <h3 class="serif">AradGate CLI + Agent Skill</h3>
+              </div>
+              <button class="copy-btn mono" type="button" data-copy-target="codeCli">复制</button>
+            </div>
+            <pre class="mono" id="codeCli"><code># 浏览器 TOTP 设备码登录，零明文密码暴露
+aradgate login https://ops.example.com
+
+# 高危写操作强制先预演核对影响面
+aradgate pvf deploy ./Script.pvf --restart --dry-run --json
+
+# 确认后以完全一致参数原子部署并保留回滚点
+aradgate pvf deploy ./Script.pvf --restart --yes --json</code></pre>
+            <p class="codex-foot">开箱内置 <code>skills/aradgate/SKILL.md</code> 安全规程：先查 FTS5 ID、强制预演、尊重在线写库阻断、默认排除假人。</p>
+          </div>
+        </div>
+
+        <!-- Authentic DNF Skill Hotbar for the 6 Safety Guardrails -->
+        <div class="skill-hotbar-wrap">
+          <div class="hotbar-label mono">AI 安全被动技能栏 · SIX GUARDRAILS</div>
+          <div class="skill-hotbar">
+            <div class="skill-slot slot-epic">
+              <span class="keycap mono">Q</span>
+              <strong>原包只读</strong>
+              <small>隔离暂存区</small>
+            </div>
+            <div class="skill-slot slot-unique">
+              <span class="keycap mono">W</span>
+              <strong>绝不猜 ID</strong>
+              <small>FTS5 先查准</small>
+            </div>
+            <div class="skill-slot slot-epic">
+              <span class="keycap mono">E</span>
+              <strong>先预演</strong>
+              <small>--dry-run 门禁</small>
+            </div>
+            <div class="skill-slot slot-danger">
+              <span class="keycap mono">R</span>
+              <strong>在线阻断</strong>
+              <small>拒改在线角色</small>
+            </div>
+            <div class="skill-slot slot-rare">
+              <span class="keycap mono">T</span>
+              <strong>假人隔离</strong>
+              <small>群发自动排除</small>
+            </div>
+            <div class="skill-slot slot-set">
+              <span class="keycap mono">Y</span>
+              <strong>秒级回滚</strong>
+              <small>版本与背包备份</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="dnf-divider" aria-hidden="true"><span>◆</span></div>
+
+    <!-- CH.04: Quick Start styled like a DNF Quest Log -->
+    <section class="section" id="quickstart">
+      <div class="container">
+        <div class="qs-head">
+          <div>
+            <span class="quest-badge">[主线任务]</span>
+            <h2 class="serif">三分钟开启开源工具链</h2>
+          </div>
+          <div class="dnf-tabs-pill" role="tablist" aria-label="快速上手切换">
+            <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-qs="pvfforge">PvfForge 桌面端</button>
+            <button class="seg-btn" type="button" role="tab" aria-selected="false" data-qs="aradgate">AradGate Docker</button>
+          </div>
+        </div>
+
+        <!-- QS: PvfForge -->
+        <div class="qs-panel is-active" data-qs-panel="pvfforge">
+          <div class="qs-two-col">
+            <div class="dnf-panel">
+              <span class="quest-sub mono">任务目标 01 · 获取预编译绿色包</span>
+              <h3 class="serif">解压即用，零外部依赖</h3>
+              <p class="codex-sub">macOS 首次打开如遇未签名提示，执行 <code>xattr -dr com.apple.quarantine PvfForge.app</code> 即可。</p>
+              <ul class="release-list">
+                <li>
+                  <span>macOS Apple Silicon</span>
+                  <code class="mono">darwin-arm64.zip</code>
+                </li>
+                <li>
+                  <span>macOS Intel</span>
+                  <code class="mono">darwin-amd64.zip</code>
+                </li>
+                <li>
+                  <span>Windows x64</span>
+                  <code class="mono">windows-amd64.zip</code>
+                </li>
+                <li>
+                  <span>Windows ARM64</span>
+                  <code class="mono">windows-arm64.zip</code>
+                </li>
+              </ul>
+              <a class="gold-link" href="https://github.com/fndnf/pvfforge/releases" target="_blank" rel="noopener noreferrer">前往 GitHub Releases 领取 →</a>
+            </div>
+
+            <div class="dnf-panel">
+              <div class="codex-head">
+                <div>
+                  <span class="quest-sub mono">任务目标 02 · 从源码自行锻造 (Go 1.27+)</span>
+                  <h3 class="serif">纯 Go 无 CGO 一键构建</h3>
+                </div>
+                <button class="copy-btn mono" type="button" data-copy-target="qsPvfCode">复制</button>
+              </div>
+              <pre class="mono" id="qsPvfCode"><code>git clone https://github.com/fndnf/pvfforge.git
+cd pvfforge
+
+# 自动编译内置知识库并生成单文件主程序
+make build
+
+# 启动图形界面（或 serve 运行无头 HTTP API）
+./bin/pvfforge --pvf "/path/to/Script.pvf" --client "/path/to/ImagePacks2"</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- QS: AradGate -->
+        <div class="qs-panel" data-qs-panel="aradgate">
+          <div class="qs-two-col">
+            <div class="dnf-panel">
+              <div class="codex-head">
+                <div>
+                  <span class="quest-sub mono">任务目标 01 · DOCKER COMPOSE</span>
+                  <h3 class="serif">一键拉起网关与运维台</h3>
+                </div>
+                <button class="copy-btn mono" type="button" data-copy-target="qsAgCode">复制</button>
+              </div>
+              <pre class="mono" id="qsAgCode"><code>git clone https://github.com/fndnf/aradgate.git
+cd aradgate
+
+cp .env.example .env
+GAME_DATA_DIR=/path/to/game/data \
+  docker compose -f docker/docker-compose.yml up -d --build
+
+# 可选：附加 Caddy 自动 HTTPS
+docker compose -f docker/docker-compose.yml \
+  -f docker/docker-compose.caddy.yml up -d</code></pre>
+            </div>
+
+            <div class="dnf-panel">
+              <span class="quest-sub mono">任务目标 02 · 初始化三步完成</span>
+              <h3 class="serif">开服与分发闭环</h3>
+              <ol class="qs-steps">
+                <li>
+                  <strong>绑定管理员与 TOTP</strong>
+                  <span>打开 <code>http://&lt;服务器&gt;:8080</code> 创建管理员并扫码开启 2FA。</span>
+                </li>
+                <li>
+                  <strong>部署 PVF 与物品索引</strong>
+                  <span>流式上传或直读 <code>Script.pvf</code>，一键构建本地 FTS5 索引与 SSE 日志。</span>
+                </li>
+                <li>
+                  <strong>一键打包分发客户端</strong>
+                  <span>导出 Windows x64 / ARM64 登录器 ZIP 解压即玩，玩家兑换页位于 <code>/redeem</code>。</span>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grand Epic Closing Banner -->
+    <section class="closing">
+      <div class="closing-beam" aria-hidden="true"></div>
+      <div class="container closing-inner">
+        <span class="rarity-tag rarity-epic">[史诗级开源工具链]</span>
+        <h2 class="serif">准备好开启你的开源阿拉德之旅了吗？</h2>
+        <p>Apache License 2.0 全部核心源码公开可审计，欢迎 Star、提 Issue 或贡献知识库 PR。</p>
+        <div class="closing-actions">
+          <a class="dnf-btn dnf-btn-epic dnf-btn-lg" href="https://github.com/fndnf/pvfforge" target="_blank" rel="noopener noreferrer">前往 PvfForge 仓库 ↗</a>
+          <a class="dnf-btn dnf-btn-bronze dnf-btn-lg" href="https://github.com/fndnf/aradgate" target="_blank" rel="noopener noreferrer">前往 AradGate 仓库 ↗</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-about">
+          <strong class="serif footer-brand-title">PvfForge <span class="gold-x">×</span> AradGate</strong>
+          <p>
+            免责声明：本项目仅包含开源资源编辑工具链、服务端网关、运维平台与客户端启动器/内辅源码，不包含任何游戏服务端、客户端本体、数据库文件或版权素材，仅供技术研究与个人学习交流使用。
+          </p>
+        </div>
+
+        <div class="footer-links">
+          <div>
+            <h4>PvfForge</h4>
+            <a href="https://github.com/fndnf/pvfforge" target="_blank" rel="noopener noreferrer">仓库主页</a>
+            <a href="https://github.com/fndnf/pvfforge/releases" target="_blank" rel="noopener noreferrer">发布下载</a>
+            <a href="https://github.com/fndnf/pvfforge/blob/main/docs/api.md" target="_blank" rel="noopener noreferrer">HTTP API</a>
+            <a href="https://github.com/fndnf/pvfforge/blob/main/docs/kb.md" target="_blank" rel="noopener noreferrer">知识库源码</a>
+          </div>
+          <div>
+            <h4>AradGate</h4>
+            <a href="https://github.com/fndnf/aradgate" target="_blank" rel="noopener noreferrer">仓库主页</a>
+            <a href="https://github.com/fndnf/aradgate/blob/main/docs/deployment.md" target="_blank" rel="noopener noreferrer">部署指南</a>
+            <a href="https://github.com/fndnf/aradgate/blob/main/docs/architecture.md" target="_blank" rel="noopener noreferrer">技术架构</a>
+            <a href="https://github.com/fndnf/aradgate/blob/main/skills/aradgate/SKILL.md" target="_blank" rel="noopener noreferrer">Agent Skill</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom mono">
+        <span>APACHE LICENSE 2.0 · FNDNF OPEN-SOURCE SUITE</span>
+        <a href="#top">返回赛丽亚旅馆 ↑</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="高清界面预览">
+    <div class="lightbox-backdrop" data-close-lightbox></div>
+    <div class="lightbox-dialog dnf-window">
+      <div class="lightbox-head">
+        <span class="mono" id="lightboxTitle">PvfForge 预览</span>
+        <button class="dnf-btn dnf-btn-bronze dnf-btn-sm" type="button" data-close-lightbox>关闭 (ESC)</button>
+      </div>
+      <img id="lightboxImg" src="" alt="PvfForge 高清界面预览" />
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

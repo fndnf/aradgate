@@ -577,3 +577,85 @@ func TestClientIPIgnoresSpoofedHeaders(t *testing.T) {
 		t.Errorf("trusted: %s", got)
 	}
 }
+
+func TestPVFPlaintextDownload(t *testing.T) {
+	e := newEnv(t, nil)
+	e.setup()
+	const base = "/api/v1/ops/pvf/versions/"
+	if got := e.call(e.admin, "GET", base+"live/download", nil, 404); got["code"] != "PVF_NOT_FOUND" {
+		t.Fatalf("%v", got)
+	}
+	const live, archived = "the live script", "an archived script"
+	_ = os.WriteFile(e.cfg.GamePVFPath, []byte(live), 0o644)
+	id := e.uploadPVF(archived)
+	e.call(anon, "GET", base+"live/download", nil, 401)
+	e.call(anon, "GET", base+id+"/download", nil, 401)
+	reader, _ := e.token("gm:read")
+	if got := e.call(anon, "GET", base+"live/download", nil, 403, "Authorization", "Bearer "+reader); got["code"] != "INSUFFICIENT_SCOPE" {
+		t.Fatalf("%v", got)
+	}
+	tok, _ := e.token("ops:pvf")
+	bearer := []string{"Authorization", "Bearer " + tok}
+
+	for _, tc := range []struct{ id, content, filename string }{{"live", live, "Script.pvf"}, {id, archived, "Script-" + id + ".pvf"}} {
+		path, etag := base+tc.id+"/download", `"`+sum(tc.content)+`"`
+		for name, header := range map[string][]string{"session": nil, "token": bearer} {
+			client := anon
+			if header == nil {
+				client = e.admin
+			}
+			body, resp := e.download(client, path, header...)
+			if resp.StatusCode != 200 || body != tc.content || resp.ContentLength != int64(len(tc.content)) {
+				t.Fatalf("%s %s: %d %q", name, tc.id, resp.StatusCode, body)
+			}
+			for k, want := range map[string]string{
+				"ETag": etag, "Content-Type": "application/octet-stream", "Accept-Ranges": "bytes", "Cache-Control": "no-store",
+				"Content-Disposition": `attachment; filename="` + tc.filename + `"`,
+			} {
+				if got := resp.Header.Get(k); got != want {
+					t.Errorf("%s: %s = %q, want %q", tc.id, k, got, want)
+				}
+			}
+		}
+		body, resp := e.download(anon, path, append([]string{"Range", "bytes=4-", "If-Range", etag}, bearer...)...)
+		if resp.StatusCode != 206 || body != tc.content[4:] || resp.Header.Get("ETag") != etag {
+			t.Errorf("%s: range: %d %q %v", tc.id, resp.StatusCode, body, resp.Header)
+		}
+		if body, resp = e.download(anon, path, append([]string{"Range", "bytes=4-", "If-Range", `"stale"`}, bearer...)...); resp.StatusCode != 200 || body != tc.content {
+			t.Errorf("%s: stale If-Range: %d %q", tc.id, resp.StatusCode, body)
+		}
+	}
+
+	for _, bad := range []string{"20260101-000000-00000000", "..%2Fetc%2Fpasswd", "..%2F..%2Fmaster.key", "%2e%2e", "%2e%2e%2f" + id, "..%5C" + id, id + "%00"} {
+		if got := e.call(e.admin, "GET", base+bad+"/download", nil, 404); got["code"] != "PVF_NOT_FOUND" {
+			t.Errorf("%s: %v", bad, got)
+		}
+	}
+	if body, resp := e.download(e.admin, base+"../etc/passwd/download"); resp.StatusCode != 404 {
+		t.Errorf("%d %q", resp.StatusCode, body)
+	}
+
+	entries := func(status string) (out []map[string]any) {
+		for _, it := range e.call(e.admin, "GET", "/api/v1/audit/logs?module=ops&page_size=100", nil, 200)["items"].([]any) {
+			if entry := it.(map[string]any); entry["action"] == "pvf.download" && entry["status"] == status {
+				out = append(out, entry)
+			}
+		}
+		return out
+	}
+	ok := entries("success")
+	if len(ok) != 8 || len(entries("failed")) != 8 {
+		t.Fatalf("%d successful and %d failed downloads recorded", len(ok), len(entries("failed")))
+	}
+	last, _ := json.Marshal(ok[0])
+	for _, want := range []string{`"target":"` + id + `"`, sum(archived), "size_bytes", "Script-" + id + ".pvf"} {
+		if !bytes.Contains(bytes.ReplaceAll(last, []byte(`\"`), []byte(`"`)), []byte(want)) {
+			t.Errorf("audit entry lacks %s: %s", want, last)
+		}
+	}
+	resp := e.request(e.admin, "HEAD", base+"live/download", nil)
+	_ = resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("ETag") != `"`+sum(live)+`"` || len(entries("success")) != len(ok) {
+		t.Errorf("HEAD: %d %v", resp.StatusCode, resp.Header)
+	}
+}

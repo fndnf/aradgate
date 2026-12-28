@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -330,6 +331,87 @@ func (m *PVFManager) Live(ctx context.Context) (*LivePVF, error) {
 	return live, nil
 }
 
+const LivePVFID = "live"
+
+var (
+	versionIDPattern = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}$`)
+	errPVFNotFound   = apperr.New(404, "PVF_NOT_FOUND", "no such PVF")
+)
+
+type PlainFileInfo struct {
+	Filename  string
+	SHA256    string
+	SizeBytes int64
+	ModTime   time.Time
+}
+
+func (m *PVFManager) OpenPlain(ctx context.Context, id string) (*os.File, PlainFileInfo, error) {
+	if id == LivePVFID {
+		return m.openLive(ctx)
+	}
+	if !versionIDPattern.MatchString(id) {
+		return nil, PlainFileInfo{}, errPVFNotFound
+	}
+	v, err := m.get(ctx, id)
+	if apperr.Code(err) == "NOT_FOUND" {
+		err = errPVFNotFound
+	}
+	if err != nil {
+		return nil, PlainFileInfo{}, err
+	}
+	f, info, err := openRegular(m.file(v))
+	if err != nil {
+		return nil, PlainFileInfo{}, err
+	}
+	if info.Size() != v.SizeBytes {
+		_ = f.Close()
+		return nil, PlainFileInfo{}, apperr.New(409, "ARCHIVE_CORRUPTED", "the archived file no longer matches its recorded size")
+	}
+	return f, PlainFileInfo{Filename: "Script-" + v.ID + ".pvf", SHA256: v.SHA256, SizeBytes: v.SizeBytes, ModTime: v.CreatedAt}, nil
+}
+
+func (m *PVFManager) openLive(ctx context.Context) (*os.File, PlainFileInfo, error) {
+	f, info, err := openRegular(m.livePath)
+	if err != nil {
+		return nil, PlainFileInfo{}, err
+	}
+	sum, err := m.hashes.sum(ctx, m.livePath)
+	if err == nil {
+		var now os.FileInfo
+		if now, err = os.Stat(m.livePath); err == nil && !sameFileState(info, now) {
+			err = apperr.New(409, "LIVE_PVF_CHANGED", "the live PVF was changed by another program, try again")
+		}
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, PlainFileInfo{}, err
+	}
+	return f, PlainFileInfo{Filename: "Script.pvf", SHA256: sum, SizeBytes: info.Size(), ModTime: info.ModTime()}, nil
+}
+
+func openRegular(path string) (*os.File, os.FileInfo, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, errPVFNotFound.Wrap(err)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", path)
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
+func sameFileState(a, b os.FileInfo) bool {
+	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
+}
+
 func (m *PVFManager) archivedAs(ctx context.Context, sum string) (*Version, error) {
 	versions, err := m.List(ctx)
 	if err != nil {
@@ -442,7 +524,7 @@ func (m *PVFManager) Deploy(ctx context.Context, id string) (*DeployResult, erro
 	}
 	if before != nil {
 		now, err := os.Stat(target)
-		if err != nil || !os.SameFile(before, now) || now.Size() != before.Size() || !now.ModTime().Equal(before.ModTime()) {
+		if err != nil || !sameFileState(before, now) {
 			return nil, apperr.New(409, "LIVE_PVF_CHANGED", "the live PVF was changed by another program during the deployment, try again")
 		}
 	}
@@ -527,7 +609,7 @@ func (c *hashCache) sum(ctx context.Context, path string) (string, error) {
 	c.mu.Lock()
 	e, ok := c.entries[path]
 	c.mu.Unlock()
-	if ok && os.SameFile(e.info, info) && e.info.Size() == info.Size() && e.info.ModTime().Equal(info.ModTime()) {
+	if ok && sameFileState(e.info, info) {
 		return e.sum, nil
 	}
 	sum, err := hashFile(ctx, path)

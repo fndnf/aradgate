@@ -337,6 +337,8 @@ export function uploadPvf(file: File, note: string, onProgress: (p: UploadProgre
   return { done, abort: () => xhr.abort() };
 }
 
+export const downloadPvfUrl = (versionId: string): string => buildUrl(`/ops/pvf/versions/${id(versionId)}/download`);
+
 export async function deployPvf(versionId: string, body: Omit<DeployRequest, "dry_run">): Promise<void> {
   await requestJson(`/ops/pvf/versions/${id(versionId)}/deploy`, {
     method: "POST",

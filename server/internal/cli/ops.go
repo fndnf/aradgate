@@ -39,6 +39,17 @@ func pvfCommands() *command {
 			note := fs.String("note", "", "version note")
 			return func(c *call) error { return c.uploadPVF(c.args[0], *note) }
 		}),
+		leaf("download", "<version_id|live>", "save the plaintext PVF of a version or the live file", func(fs *flag.FlagSet) runFunc {
+			var out string
+			fs.StringVar(&out, "out", "", "output `file`")
+			fs.StringVar(&out, "o", "", "short for --out `file`")
+			return func(c *call) error {
+				if out == "" {
+					return usagef("--out is required")
+				}
+				return c.downloadPVF(c.args[0], out)
+			}
+		}),
 		deploy("deploy", "back up the live PVF and deploy a version"),
 		deploy("rollback", "put an earlier version live again"),
 		protectionCommands(),
@@ -87,10 +98,22 @@ func (c *call) exportPVF(out string) error {
 	if err != nil {
 		return err
 	}
+	return c.savePVF(resp, out, io.Discard, nil)
+}
+
+func (c *call) downloadPVF(id, out string) error {
+	resp, err := c.send(request{method: http.MethodGet, path: ops + "/pvf/versions/" + url.PathEscape(id) + "/download", header: map[string]string{"Accept": "application/octet-stream"}})
+	if err != nil {
+		return err
+	}
+	return c.savePVF(resp, out, &progressWriter{c: c, verb: "downloaded", total: resp.ContentLength}, object{{"version_id", id}})
+}
+
+func (c *call) savePVF(resp *http.Response, out string, progress io.Writer, result object) error {
 	defer resp.Body.Close()
 	h := sha256.New()
 	n, err := saveFile(out, 0o644, func(w io.Writer) error {
-		if _, err := io.Copy(io.MultiWriter(w, h), resp.Body); err != nil {
+		if _, err := io.Copy(io.MultiWriter(w, h, progress), resp.Body); err != nil {
 			return fmt.Errorf("the download was interrupted: %w", err)
 		}
 		sum := hex.EncodeToString(h.Sum(nil))
@@ -102,7 +125,7 @@ func (c *call) exportPVF(out string) error {
 	if err != nil {
 		return err
 	}
-	return c.printValue(object{{"path", out}, {"size_bytes", n}, {"sha256", hex.EncodeToString(h.Sum(nil))}})
+	return c.printValue(append(result, object{{"path", out}, {"size_bytes", n}, {"sha256", hex.EncodeToString(h.Sum(nil))}}...))
 }
 
 func (c *call) uploadPVF(path, note string) error {
@@ -146,7 +169,7 @@ func (c *call) uploadPVF(path, note string) error {
 				return err
 			}
 			h := sha256.New()
-			progress := &progressWriter{c: c, total: info.Size()}
+			progress := &progressWriter{c: c, verb: "uploaded", total: info.Size()}
 			if _, err := io.Copy(io.MultiWriter(part, h, progress), f); err != nil {
 				return err
 			}
@@ -172,15 +195,19 @@ func (c *call) uploadPVF(path, note string) error {
 
 type progressWriter struct {
 	c           *call
+	verb        string
 	total, done int64
 	step        int64
 }
 
 func (p *progressWriter) Write(b []byte) (int, error) {
+	if p.total <= 0 {
+		return len(b), nil
+	}
 	p.done += int64(len(b))
 	if step := p.done * 10 / p.total; step > p.step {
 		p.step = step
-		p.c.notef("uploaded %d%% (%d of %d MiB)", step*10, p.done>>20, p.total>>20)
+		p.c.notef("%s %d%% (%d of %d MiB)", p.verb, step*10, p.done>>20, p.total>>20)
 	}
 	return len(b), nil
 }

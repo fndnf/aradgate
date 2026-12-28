@@ -530,6 +530,44 @@ paths:
       responses:
         "201": { description: Version archived }
 
+  /api/v1/ops/pvf/versions/{id}/download:
+    get:
+      tags: [OpsPVF]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Download the live or an archived plaintext Script.pvf (scope ops:pvf; also used by PvfForge pull)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: '"live" for the file the game server uses, or an archived version ID'
+          schema: { type: string }
+        - name: Range
+          in: header
+          description: Resume an interrupted download; combine with If-Range and the ETag
+          schema: { type: string, example: "bytes=1048576-" }
+      responses:
+        "200":
+          description: Plaintext PVF stream
+          headers:
+            ETag:
+              description: Quoted lowercase hex SHA-256 of the complete file
+              schema: { type: string }
+            Content-Disposition:
+              schema: { type: string }
+            Accept-Ranges:
+              schema: { type: string, enum: [bytes] }
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "206": { description: Requested byte range }
+        "401": { description: Not authenticated }
+        "403": { description: The API token lacks the scope ops:pvf }
+        "404": { description: "PVF_NOT_FOUND: no such version, or there is no live PVF" }
+        "409": { description: "LIVE_PVF_CHANGED or ARCHIVE_CORRUPTED: the file changed while it was being read, or the archive is damaged" }
+        "416": { description: Range not satisfiable }
+
   /api/v1/ops/pvf/versions/{id}/deploy:
     post:
       tags: [OpsPVF]

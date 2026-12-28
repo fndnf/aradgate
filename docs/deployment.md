@@ -76,7 +76,7 @@ ARADGATE_DOMAIN=gate.example.com
 
 使用主编排 + Caddy 叠加文件一起启动：
 ```bash
-GAME_DATA_DIR=/path/to/game/data docker compose \
+GAME_DATA_DIR=/path/to/game/data docker compose --env-file .env \
   -f docker/docker-compose.yml \
   -f docker/docker-compose.caddy.yml \
   up -d --build
@@ -88,6 +88,44 @@ GAME_DATA_DIR=/path/to/game/data docker compose \
 - 对 `/api/v1/ops/channel/logs` 实时 SSE 日志关闭响应缓冲（`flush_interval -1`），且放开大文件 `Script.pvf` 上传超时限制。
 
 启动后直接访问 `https://gate.example.com`（后台）与 `https://gate.example.com/redeem`（玩家兑换页）。
+
+### 2.3 可选：搭配 `1995chen/dnf` 第三方游戏容器（禁用默认网关，由 AradGate 完全接管）
+
+> **说明**：AradGate 自身保持 100% 开源纯净，**不内置也不分发任何 DNF 游戏服务端镜像**。如果你选择自行使用社区的 `1995chen/dnf` 容器作为游戏服务端，可以直接叠加可选示例编排 [docker-compose.1995chen.yml](../docker/examples/docker-compose.1995chen.yml)，由 AradGate 彻底替代其内置网关，无需 `tongyi_gate` 或第三方 `888_gate` / 暴雨网关。
+
+1. 在 `.env` 中补齐以下变量：
+```dotenv
+GAME_DATA_DIR=/path/to/dnf70/data
+DNF_SERVER_IMAGE=1995chen/dnf:centos7-latest
+DNF_DB_ROOT_PASSWORD=请替换为高强度密码
+DNF_PUBLIC_IP=你的服务器公网或局域网IP
+DNF_OPEN_CHANNEL=12,56
+# 若同时启用 Caddy 自动 HTTPS，额外配置：
+# ARADGATE_DOMAIN=gate.example.com
+```
+
+2. 按需启动（局域网 HTTP 或外网 Caddy 自动 HTTPS 二选一）：
+```bash
+# 方式 A：局域网 / HTTP
+docker compose --env-file .env \
+  -f docker/docker-compose.yml \
+  -f docker/examples/docker-compose.1995chen.yml \
+  up -d --build
+
+# 方式 B：外网域名 + Caddy 自动 HTTPS + 零 hosts
+docker compose --env-file .env \
+  -f docker/docker-compose.yml \
+  -f docker/docker-compose.caddy.yml \
+  -f docker/examples/docker-compose.1995chen.yml \
+  up -d --build
+```
+
+该叠加编排会自动完成以下加固与替代：
+- **彻底禁用默认网关（`tongyi_gate` / `DnfGateServer`）**：将 [disable-default-gate.conf](../docker/examples/1995chen/disable-default-gate.conf) 以只读方式挂载覆盖容器内 `/etc/supervisor/conf.d/gate.conf`（`autostart=false`、`autorestart=false`），默认网关进程永远不会拉起，也不会监听 `7600` / `881`。
+- **不暴露危险端口**：仅对外映射实际游戏协议端口（`7000`、`7001`、`7300`、`2311-2313/udp` 以及 `OPEN_CHANNEL` 对应的 `30000+N/tcp`、`31000+N/udp`）；MySQL（`4000`/`3306`）、Supervisor Web（`180`）与旧网关端口（`7600`/`881`/`8188`）均**不暴露到宿主机**，AradGate 通过 Docker 内网直连 `dnf70:4000`。
+- **若复用已有 `1995chen/dnf` 数据目录**：请删除 `${GAME_DATA_DIR}/conf.d/` 下旧的第三方网关配置（如 `888_gate*.conf`、`starsky`、`by-gate` 等），避免 Supervisor 继续拉起旧闭源网关。
+- **同步 RSA 密钥（首次部署执行一次）**：在 AradGate 后台「登录器与密钥 → RSA 密钥对」导入 `${GAME_DATA_DIR}/privatekey.pem`（或将 AradGate 导出的 `publickey.pem` 覆盖到 `${GAME_DATA_DIR}/publickey.pem` 后重启 `dnf70`），即可完成登录器与频道验签对齐。
+- **自定义替换 `df_game_r` / DP2**：直接替换宿主机 `${GAME_DATA_DIR}/df_game_r`（加可执行权限）或向 `${GAME_DATA_DIR}/dp/` 放入插件后重启频道即可生效。
 
 ---
 

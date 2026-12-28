@@ -1,0 +1,75 @@
+# Optional Docker Compose overlay pairing AradGate with a user-supplied
+# 1995chen/dnf game server container while disabling its built-in default
+# gateway (tongyi_gate / DnfGateServer) so AradGate is the sole gateway.
+#
+# AradGate does NOT bundle or distribute any DNF game server binaries.
+# You provide the third-party game server image via DNF_SERVER_IMAGE.
+#
+# Usage (LAN / HTTP):
+#   docker compose --env-file .env \
+#     -f docker/docker-compose.yml \
+#     -f docker/examples/docker-compose.1995chen.yml \
+#     up -d
+#
+# Usage (Production Domain + Caddy Auto-HTTPS + zero-hosts):
+#   docker compose --env-file .env \
+#     -f docker/docker-compose.yml \
+#     -f docker/docker-compose.caddy.yml \
+#     -f docker/examples/docker-compose.1995chen.yml \
+#     up -d
+
+services:
+  dnf70:
+    image: ${DNF_SERVER_IMAGE:-1995chen/dnf:centos7-latest}
+    container_name: dnf70
+    restart: unless-stopped
+    shm_size: ${DNF_SHM_SIZE:-8g}
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SERVER_GROUP: ${DNF_SERVER_GROUP:-3}
+      SERVER_GROUP_DB: ${DNF_SERVER_GROUP_DB:-cain}
+      OPEN_CHANNEL: ${DNF_OPEN_CHANNEL:-12,56}
+      PUBLIC_IP: ${DNF_PUBLIC_IP:-}
+      DDNS_ENABLE: ${DNF_DDNS_ENABLE:-false}
+      DDNS_DOMAIN: ${DNF_DDNS_DOMAIN:-}
+      DNF_DB_ROOT_PASSWORD: ${DNF_DB_ROOT_PASSWORD:?set DNF_DB_ROOT_PASSWORD in .env}
+      DNF_DB_GAME_PASSWORD: ${DNF_DB_GAME_PASSWORD:-uu5!^%jg}
+    ports:
+      # Game protocol ports ONLY. Built-in gateway (7600/881), 888_gate (8188),
+      # Supervisor Web (180), and MySQL (3306/4000) are intentionally NOT exposed.
+      - "7000:7000/tcp"
+      - "7001:7001/tcp"
+      - "7001:7001/udp"
+      - "7300:7300/tcp"
+      - "7300:7300/udp"
+      - "2311-2313:2311-2313/udp"
+      # Channel ports correspond to OPEN_CHANNEL (channel N -> TCP 30000+N, UDP 31000+N)
+      - "30012:30012/tcp"
+      - "31012:31012/udp"
+      - "30056:30056/tcp"
+      - "31056:31056/udp"
+    volumes:
+      # Shared with AradGate (/game-data) for Script.pvf & RSA key sync
+      - ${GAME_DATA_DIR:-./game-data}:/data
+      - dnf70_mysql:/var/lib/mysql
+      - dnf70_log:/home/neople/game/log
+      # Disable 1995chen/dnf's built-in tongyi_gate (DnfGateServer)
+      - ./examples/1995chen/disable-default-gate.conf:/etc/supervisor/conf.d/gate.conf:ro
+
+  aradgate:
+    depends_on:
+      - dnf70
+    environment:
+      # Connect directly to dnf70's mysqld over the internal Docker network (no host 3306)
+      ARADGATE_MYSQL_HOST: dnf70
+      ARADGATE_MYSQL_PORT: "4000"
+      ARADGATE_MYSQL_USER: root
+      ARADGATE_MYSQL_PASSWORD: ${DNF_DB_ROOT_PASSWORD:?set DNF_DB_ROOT_PASSWORD in .env}
+      ARADGATE_DOCKER_CONTAINER: dnf70
+      ARADGATE_CHANNEL_RESTART_MODE: exec
+      ARADGATE_CHANNEL_RESTART_CMD: "cp -f /data/Script.pvf /home/neople/game/Script.pvf && chmod 644 /home/neople/game/Script.pvf && supervisorctl restart dnf_channel:*"
+      ARADGATE_GAME_PVF_PATH: /game-data/Script.pvf
+
+volumes:
+  dnf70_mysql:
+  dnf70_log:

@@ -241,6 +241,8 @@ pub struct GatewayConfig {
     pub pvf_expected_size: u64,
     #[serde(deserialize_with = "null_as_default")]
     pub cdk_enabled: bool,
+    #[serde(deserialize_with = "null_as_default")]
+    pub game_host: String,
 }
 
 impl GatewayConfig {
@@ -1268,7 +1270,8 @@ mod tests {
     fn config_tolerates_nulls_and_channel_shapes() {
         let (client, _) = MockTransport::client(vec![
             ok(r#"{"server_name":"S","announcement":"hi","channels":[{"name":"一区"},"二区",3]}"#),
-            ok(r#"{"announcement":null,"channels":null,"extra":{}}"#),
+            ok(r#"{"announcement":null,"channels":null,"game_host":null,"extra":{}}"#),
+            ok(r#"{"game_host":"game.example.com"}"#),
         ]);
         let config = client.config().unwrap();
         assert_eq!(
@@ -1277,6 +1280,7 @@ mod tests {
         );
         assert_eq!(config.channel_names(), ["一区", "二区"]);
         assert_eq!(client.config().unwrap(), GatewayConfig::default());
+        assert_eq!(client.config().unwrap().game_host, "game.example.com");
     }
 
     #[test]

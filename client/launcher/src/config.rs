@@ -38,6 +38,8 @@ pub struct LauncherConfig {
     pub dnf_executable: String,
     #[serde(default = "default_pvf_protection")]
     pub pvf_protection: String,
+    #[serde(default)]
+    pub game_host: String,
 }
 
 fn default_version() -> u32 {
@@ -177,6 +179,7 @@ mod tests {
         assert!(c.announcement_enabled && c.assist_enabled);
         assert_eq!(c.dnf_executable, "DNF.exe");
         assert_eq!(c.pvf_protection, "none");
+        assert_eq!(c.game_host, "");
     }
 
     #[test]
@@ -222,13 +225,14 @@ mod tests {
 
         let clean = DOCUMENTED.replace("AradGate 70", "clean").replace(
             "\"version\": 1,",
-            "\"version\": 1, \"pvf_protection\": \"verify\",",
+            "\"version\": 1, \"pvf_protection\": \"verify\", \"game_host\": \"game.example.com\",",
         );
         fs::write(sub.join(CONFIG_FILE), clean).unwrap();
         assert_eq!(data_dir(dir.path()), sub);
         let config = LauncherConfig::load(&data_dir(dir.path())).unwrap();
         assert_eq!(config.server_name, "clean");
         assert_eq!(config.pvf_protection, "verify");
+        assert_eq!(config.game_host, "game.example.com");
     }
 
     #[test]

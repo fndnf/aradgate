@@ -124,6 +124,8 @@ DEFINE_IS_SCRIPT_PVF(aradgate_is_script_pvf_w, uint16_t)
 
 #include <windows.h>
 
+#include "iat_hook.h"
+
 #define MAX_TRACKED 16
 /* FILE_FLAG_NO_BUFFERING handles only accept sector-aligned reads. */
 #define PEEK_BYTES 4096
@@ -282,18 +284,6 @@ static BOOL WINAPI hook_close(HANDLE handle) {
     return g_close(handle);
 }
 
-typedef struct {
-    const char *name;
-    ULONG_PTR original;
-    ULONG_PTR replacement;
-    PVOID chain;
-    int chained;
-} Hook;
-
-static const void *image_at(const uint8_t *image, DWORD image_size, ULONG_PTR rva) {
-    return rva && rva < image_size ? image + rva : NULL;
-}
-
 /* The CRTs import the kernel32 file functions through API set DLLs. */
 static int exports_file_functions(const char *module) {
     static const char *const prefixes[] = {
@@ -306,63 +296,6 @@ static int exports_file_functions(const char *module) {
     return 0;
 }
 
-static int replace_import(ULONG_PTR *slot, Hook *hook) {
-    DWORD protection, ignored;
-    if (*slot == hook->replacement) return 1;
-    if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &protection)) return 0;
-    /* Windows compatibility shims may have redirected the EXE already: chain to them. */
-    if (!hook->chained) {
-        memcpy(hook->chain, slot, sizeof *slot);
-        hook->chained = 1;
-    }
-    InterlockedExchangePointer((PVOID volatile *)slot, (PVOID)hook->replacement);
-    VirtualProtect(slot, sizeof *slot, protection, &ignored);
-    return 1;
-}
-
-static int hook_module(HMODULE module, Hook *hooks, size_t hook_count) {
-    const uint8_t *image = (const uint8_t *)module;
-    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)image;
-    const IMAGE_NT_HEADERS *nt;
-    const IMAGE_IMPORT_DESCRIPTOR *import;
-    DWORD size;
-    int replaced = 0;
-
-    if (!module || dos->e_magic != IMAGE_DOS_SIGNATURE) return 0;
-    nt = (const IMAGE_NT_HEADERS *)(image + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE) return 0;
-    size = nt->OptionalHeader.SizeOfImage;
-    import = image_at(image, size,
-                      nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
-    if (!import) return 0;
-
-    for (; import->Name && import->FirstThunk; import++) {
-        const char *name = image_at(image, size, import->Name);
-        /* OriginalFirstThunk is missing in files made by some old linkers and packers. */
-        const IMAGE_THUNK_DATA *lookup = image_at(image, size, import->OriginalFirstThunk);
-        IMAGE_THUNK_DATA *thunk = (IMAGE_THUNK_DATA *)image_at(image, size, import->FirstThunk);
-        size_t i;
-        if (!name || !thunk || !exports_file_functions(name)) continue;
-        for (; thunk->u1.Function && (!lookup || lookup->u1.AddressOfData); thunk++) {
-            const IMAGE_IMPORT_BY_NAME *entry = NULL;
-            if (lookup) {
-                if (!IMAGE_SNAP_BY_ORDINAL(lookup->u1.Ordinal)) {
-                    entry = image_at(image, size, lookup->u1.AddressOfData);
-                }
-                lookup++;
-            }
-            for (i = 0; i < hook_count; i++) {
-                if (entry ? strcmp((const char *)entry->Name, hooks[i].name) == 0
-                          : thunk->u1.Function == hooks[i].original) {
-                    replaced += replace_import((ULONG_PTR *)&thunk->u1.Function, &hooks[i]);
-                    break;
-                }
-            }
-        }
-    }
-    return replaced;
-}
-
 static void install_hooks(void) {
     /* Static imports of the EXE are all mapped before the first DllMain runs, so only CRTs
      * that are already loaded matter. */
@@ -370,11 +303,11 @@ static void install_hooks(void) {
         "msvcrt.dll",   "msvcr70.dll",  "msvcr71.dll",  "msvcr80.dll",  "msvcr90.dll",
         "msvcr100.dll", "msvcr110.dll", "msvcr120.dll", "ucrtbase.dll",
     };
-    Hook hooks[] = {
-        {"CreateFileA", (ULONG_PTR)CreateFileA, (ULONG_PTR)hook_create_a, &g_create_a, 0},
-        {"CreateFileW", (ULONG_PTR)CreateFileW, (ULONG_PTR)hook_create_w, &g_create_w, 0},
-        {"ReadFile", (ULONG_PTR)ReadFile, (ULONG_PTR)hook_read, &g_read, 0},
-        {"CloseHandle", (ULONG_PTR)CloseHandle, (ULONG_PTR)hook_close, &g_close, 0},
+    AradGateHook hooks[] = {
+        {"CreateFileA", (ULONG_PTR)CreateFileA, (ULONG_PTR)hook_create_a, &g_create_a, 0, 0},
+        {"CreateFileW", (ULONG_PTR)CreateFileW, (ULONG_PTR)hook_create_w, &g_create_w, 0, 0},
+        {"ReadFile", (ULONG_PTR)ReadFile, (ULONG_PTR)hook_read, &g_read, 0, 0},
+        {"CloseHandle", (ULONG_PTR)CloseHandle, (ULONG_PTR)hook_close, &g_close, 0, 0},
     };
     const size_t count = sizeof hooks / sizeof hooks[0];
     size_t i;
@@ -384,9 +317,10 @@ static void install_hooks(void) {
     g_create_w = CreateFileW;
     g_read = ReadFile;
     g_close = CloseHandle;
-    replaced = hook_module(GetModuleHandleW(NULL), hooks, count);
+    replaced = aradgate_hook_imports(GetModuleHandleW(NULL), exports_file_functions, hooks, count);
     for (i = 0; i < sizeof runtimes / sizeof runtimes[0]; i++) {
-        replaced += hook_module(GetModuleHandleA(runtimes[i]), hooks, count);
+        replaced += aradgate_hook_imports(GetModuleHandleA(runtimes[i]), exports_file_functions,
+                                          hooks, count);
     }
     report(replaced ? ARADGATE_PVF_STATUS_HOOKED : ARADGATE_PVF_STATUS_NOT_HOOKED);
 }

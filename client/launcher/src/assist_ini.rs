@@ -6,6 +6,7 @@ use std::path::Path;
 use crate::fsutil::{strip_bom, write_atomic};
 
 pub const ASSIST_FILE: &str = "aradgate_assist.ini";
+const MAX_GAME_HOST: usize = 255;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Switch {
@@ -125,6 +126,7 @@ pub struct AssistConfig {
     switches: [bool; Switch::ALL.len()],
     hotkeys: [u8; Hotkey::ALL.len()],
     pub config_reload_ms: u32,
+    pub game_host: String,
     unknown: Vec<(String, String, String)>,
 }
 
@@ -134,6 +136,7 @@ impl Default for AssistConfig {
             switches: [true; Switch::ALL.len()],
             hotkeys: [113, 114, 115, 116, 117, 118],
             config_reload_ms: 1000,
+            game_host: String::new(),
             unknown: Vec::new(),
         }
     }
@@ -200,6 +203,10 @@ impl AssistConfig {
             if let Ok(ms) = value.parse() {
                 self.config_reload_ms = ms;
             }
+        } else if section == "network" && key == "game_host" {
+            if value.len() <= MAX_GAME_HOST {
+                self.game_host = value.into();
+            }
         } else if let Some(&hotkey) = Hotkey::ALL
             .iter()
             .find(|h| section == "hotkeys" && h.key() == key)
@@ -232,6 +239,11 @@ impl AssistConfig {
         out.push_str("; skip_room uses ALT + Arrow keys (Up/Down/Left/Right) inside dungeon\n");
 
         let mut written: Vec<&str> = vec!["", "general", "features", "hotkeys"];
+        if !self.game_host.is_empty() {
+            let _ = writeln!(out, "\n[network]\ngame_host={}", self.game_host);
+            self.write_unknown(&mut out, "network");
+            written.push("network");
+        }
         for (section, _, _) in &self.unknown {
             if !written.contains(&section.as_str()) {
                 written.push(section);
@@ -396,6 +408,33 @@ mod tests {
         expect("general", "x", "1");
         expect("features", "widescreen", "1");
         expect("display", "width", "1920");
+    }
+
+    #[test]
+    fn game_host_round_trips_and_is_only_written_when_set() {
+        let mut config = AssistConfig::default();
+        assert!(!config.to_ini().contains("network"));
+        config.game_host = "game.example.com".into();
+        let ini = config.to_ini();
+        let default = AssistConfig::default().to_ini();
+        assert_eq!(
+            ini,
+            format!("{default}\r\n[network]\r\ngame_host=game.example.com\r\n")
+        );
+        assert_eq!(AssistConfig::parse(&ini), config);
+
+        let source = "[rules]\nx=1\n[ Network ]\n Game_Host = 203.0.113.7 ; note\nmtu=1400\n";
+        let mut config = AssistConfig::parse(source);
+        assert_eq!(config.game_host, "203.0.113.7");
+        let ini = config.to_ini();
+        assert_eq!(ini.matches("[network]").count(), 1);
+        assert_eq!(AssistConfig::parse(&ini).to_ini(), ini);
+        config.game_host.clear();
+        let ini = config.to_ini();
+        assert!(ini.contains("[network]\r\nmtu=1400") && !ini.contains("game_host"));
+
+        let too_long = format!("[network]\ngame_host={}\n", "a".repeat(256));
+        assert_eq!(AssistConfig::parse(&too_long).game_host, "");
     }
 
     #[test]

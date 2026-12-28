@@ -29,6 +29,11 @@ static inline int aradgate_key_edge(uint8_t *was_down, int is_down) {
 #ifdef _WIN32
 #include <windows.h>
 
+#include "config_ini.h"
+
+/* Not thread-safe: only for DllMain, before the worker thread starts. */
+int aradgate_config_load(HMODULE module, AradGateConfig *config);
+
 DWORD WINAPI aradgate_worker(LPVOID module);
 
 DWORD WINAPI aradgate_log_worker(LPVOID module);

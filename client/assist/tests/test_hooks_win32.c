@@ -1,7 +1,10 @@
 #include <stdio.h>
 #include <string.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 
+#include "host_redirect.h"
 #include "pvf_crypto.h"
 
 __declspec(dllimport) const void *__stdcall ijlGetLibVersion(void);
@@ -143,6 +146,44 @@ static int child(int expect_raw) {
     return g_failures;
 }
 
+/* 203.0.113.7 is reserved for documentation and resolves without any network. */
+#define TEST_HOST "203.0.113.7"
+
+static int host_child(int redirected) {
+    WSADATA data;
+    const struct hostent *entry;
+    struct addrinfo hints, *info = NULL;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_flags = AI_NUMERICHOST;
+    CHECK(ijlGetLibVersion() != NULL);
+    CHECK(WSAStartup(MAKEWORD(2, 2), &data) == 0);
+    CHECK((getaddrinfo("Start.dnf.tw.", "80", &hints, &info) == 0) == redirected);
+    if (info) {
+        const struct sockaddr_in *address = (const struct sockaddr_in *)info->ai_addr;
+        CHECK(strcmp(inet_ntoa(address->sin_addr), TEST_HOST) == 0);
+        CHECK(ntohs(address->sin_port) == 80);
+        freeaddrinfo(info);
+    }
+    if (redirected) {
+        entry = gethostbyname("start.dnf.tw");
+        CHECK(entry && strcmp(inet_ntoa(*(struct in_addr *)entry->h_addr_list[0]), TEST_HOST) == 0);
+    }
+    entry = gethostbyname("127.0.0.1");
+    CHECK(entry && strcmp(inet_ntoa(*(struct in_addr *)entry->h_addr_list[0]), "127.0.0.1") == 0);
+    WSACleanup();
+    printf("  %d checks, %d failed\n", g_checks, g_failures);
+    fflush(stdout);
+    return g_failures;
+}
+
+static void write_ini(const char *host) {
+    FILE *file = fopen("aradgate_assist.ini", "wb");
+    CHECK(file != NULL);
+    if (!file) return;
+    fprintf(file, "[network]\r\ngame_host=%s\r\n", host);
+    fclose(file);
+}
+
 static void run(const char *name, const char *mode, const char *key) {
     char exe[MAX_PATH], command[MAX_PATH + 16];
     STARTUPINFOA startup;
@@ -166,6 +207,8 @@ static void run(const char *name, const char *mode, const char *key) {
 int main(int argc, char **argv) {
     static uint8_t plain[SIZE], cipher[SIZE];
     AradGatePvfKey key;
+    if (argc > 1 && strcmp(argv[1], "redirected") == 0) return host_child(1);
+    if (argc > 1 && strcmp(argv[1], "direct") == 0) return host_child(0);
     if (argc > 1) return child(strcmp(argv[1], "raw") == 0);
 
     make_plain(plain);
@@ -184,6 +227,16 @@ int main(int argc, char **argv) {
     run("plain file, no key", "plain", NULL);
     remove("Script.pvf");
     remove("other.bin");
+
+    run("no game host", "direct", NULL);
+    write_ini(TEST_HOST);
+    run("game host from the INI file", "redirected", NULL);
+    write_ini("bad host");
+    run("invalid game host", "direct", NULL);
+    SetEnvironmentVariableA(ARADGATE_GAME_HOST_ENV, TEST_HOST);
+    run("game host from the environment", "redirected", NULL);
+    SetEnvironmentVariableA(ARADGATE_GAME_HOST_ENV, NULL);
+    remove("aradgate_assist.ini");
     printf(g_failures ? "FAILED\n" : "all passed\n");
     return g_failures != 0;
 }

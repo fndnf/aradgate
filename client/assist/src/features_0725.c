@@ -6,6 +6,7 @@
 
 #include "config_ini.h"
 #include "extension.h"
+#include "host_redirect.h"
 #include "memory_patch.h"
 #include "pvf_crypto.h"
 
@@ -23,6 +24,16 @@
 static WCHAR g_directory[MAX_PATH];
 static WCHAR g_log_path[MAX_PATH];
 static CRITICAL_SECTION g_log_lock;
+
+static int find_directory(HMODULE module) {
+    const DWORD length = GetModuleFileNameW(module, g_directory, MAX_PATH);
+    WCHAR *end;
+    if (!length || length >= MAX_PATH) return 0;
+    for (end = g_directory + length; end > g_directory && end[-1] != L'\\'; end--) {
+    }
+    *end = L'\0';
+    return 1;
+}
 
 static int file_path(WCHAR *out, const char *relative) {
     WCHAR *end = out + lstrlenW(g_directory);
@@ -96,6 +107,10 @@ static int load_config(AradGateConfig *config) {
     if (!ok) return -1;
     aradgate_config_parse(config, text, length);
     return 1;
+}
+
+int aradgate_config_load(HMODULE module, AradGateConfig *config) {
+    return find_directory(module) && load_config(config) > 0;
 }
 
 static void write_default_config(const AradGateConfig *config) {
@@ -595,17 +610,10 @@ static void publish_config(const AradGateConfig *config) {
 }
 
 static int start_log(LPVOID module) {
-    DWORD length;
-    WCHAR *end;
-
     InitializeCriticalSection(&g_log_lock);
-    length = GetModuleFileNameW((HMODULE)module, g_directory, MAX_PATH);
-    if (!length || length >= MAX_PATH) return 0;
-    for (end = g_directory + length; end > g_directory && end[-1] != L'\\'; end--) {
+    if (!find_directory((HMODULE)module) || !file_path(g_log_path, aradgate_log_location(probe, NULL))) {
+        return 0;
     }
-    *end = L'\0';
-
-    if (!file_path(g_log_path, aradgate_log_location(probe, NULL))) return 0;
     DeleteFileW(g_log_path);
     log_line("info", "AradGate assist started");
     return 1;
@@ -637,10 +645,29 @@ static void log_pvf_status(void) {
     logged = status;
 }
 
+static void log_host_status(void) {
+    static int logged, used;
+    const char *target = aradgate_host_redirect_target();
+    if (!target) return;
+    if (!logged) {
+        const int hooks = aradgate_host_redirect_hooked();
+        logged = 1;
+        log_line(hooks ? "info" : "warn", "host_redirect: " ARADGATE_ORIGINAL_HOST " -> %s (hooks=%d)",
+                 target, hooks);
+    }
+    if (!used && aradgate_host_redirect_used()) {
+        used = 1;
+        log_line("info", "host_redirect: first lookup redirected");
+    }
+}
+
 DWORD WINAPI aradgate_log_worker(LPVOID module) {
     if (!start_log(module)) return 1;
     log_line("info", "assist features switched off by the launcher");
-    for (;; Sleep(1000)) log_pvf_status();
+    for (;; Sleep(1000)) {
+        log_host_status();
+        log_pvf_status();
+    }
 }
 
 DWORD WINAPI aradgate_worker(LPVOID module) {
@@ -673,6 +700,7 @@ DWORD WINAPI aradgate_worker(LPVOID module) {
     last_attach = last_reload - ATTACH_RETRY_MS;
     for (;; Sleep(POLL_MS)) {
         now = GetTickCount();
+        log_host_status();
         log_pvf_status();
         if (now - last_reload >= aradgate_config_reload_interval(&config)) {
             last_reload = now;

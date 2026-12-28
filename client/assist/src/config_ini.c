@@ -69,6 +69,13 @@ static int parse_number(Slice value, uint32_t max, int allow_hex, uint32_t *out)
     return 1;
 }
 
+static void parse_text(Slice value, char *out, size_t size) {
+    const size_t length = (size_t)(value.end - value.begin);
+    if (length >= size) return;
+    memset(out, 0, size);
+    memcpy(out, value.begin, length);
+}
+
 static void apply(AradGateConfig *config, Slice section, Slice key, Slice value) {
     uint32_t number;
 
@@ -91,6 +98,10 @@ static void apply(AradGateConfig *config, Slice section, Slice key, Slice value)
     }
         ARADGATE_HOTKEY_LIST(X)
 #undef X
+    } else if (equals(section, "network")) {
+        if (equals(key, "game_host")) {
+            parse_text(value, config->game_host, sizeof config->game_host);
+        }
     } else if (equals(section, "rules")) {
         if (!parse_number(value, UINT32_MAX, 0, &number)) return;
         if (number > ARADGATE_RARITY_LIMIT) number = ARADGATE_RARITY_LIMIT;
@@ -220,6 +231,9 @@ size_t aradgate_config_write(const AradGateConfig *config, char *out, size_t siz
 #undef X
     put(&w, "; skip_room uses ALT + Arrow keys (Up/Down/Left/Right) inside dungeon\r\n");
 
+    if (config->game_host[0]) {
+        put(&w, "\r\n[network]\r\ngame_host=%s\r\n", config->game_host);
+    }
     if (memcmp(&config->rules, &defaults.rules, sizeof config->rules) != 0) {
         put(&w, "\r\n[rules]\r\nsell_max_rarity=%lu\r\ndisassemble_max_rarity=%lu\r\n",
             (unsigned long)config->rules.sell_max_rarity,

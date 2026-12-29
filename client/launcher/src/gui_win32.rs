@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +17,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::assist_ini::{key_name, selectable_keys, AssistConfig, Hotkey, Switch, ASSIST_FILE};
 use crate::config::{data_dir, LauncherConfig, LauncherState, STATE_FILE};
+use crate::game_client::Compatibility;
 use crate::gateway::{
     BaseUrl, GatewayClient, GatewayConfig, GatewayError, PlayerCharacter, RedeemResult,
     UpdatePhase, UpdateProgress,
@@ -68,6 +69,7 @@ pub fn run(client_dir: PathBuf) -> ExitCode {
 
 enum Event {
     Config(Result<GatewayConfig, GatewayError>),
+    GameClient(Option<Compatibility>),
     Login(Result<(), String>),
     UpdateProgress(u32, UpdateProgress),
     UpdateDone(u32, Result<Option<usize>, GatewayError>),
@@ -466,6 +468,7 @@ const ID_UPDATE: u16 = 110;
 const ID_PROGRESS: u16 = 111;
 const ID_STATUS: u16 = 112;
 const ID_CDK: u16 = 113;
+const ID_GAME_CLIENT: u16 = 114;
 
 const WIDTH: i32 = 440;
 const MARGIN: i32 = 24;
@@ -505,7 +508,7 @@ impl MainWindow<'_> {
         let window: &dyn Window = self;
 
         unsafe {
-            let size = (WIDTH, 316 + announcement);
+            let size = (WIDTH, 338 + announcement);
             let hwnd = self.ui.create_window(null_mut(), APP_TITLE, size, &window);
             if hwnd.is_null() {
                 message_box(null_mut(), "无法创建登录器窗口。", MB_ICONERROR);
@@ -595,6 +598,7 @@ impl MainWindow<'_> {
         );
         send(bar, PBM_SETRANGE32, 0, 1000);
         ui.label(ID_STATUS, "", (X, y + 198, inner, 36));
+        ui.label(ID_GAME_CLIENT, "", (X, y + 236, inner, 18));
     }
 
     fn arrange_actions(&self, hwnd: HWND, cdk: bool) {
@@ -658,6 +662,10 @@ impl MainWindow<'_> {
             self.start_update(hwnd);
         } else {
             self.status(hwnd, "请登录");
+            let (config, dir) = (self.config.clone(), self.client_dir.clone());
+            spawn(hwnd, move |ui| {
+                ui.post(Event::GameClient(inspect_game(&config, &dir)))
+            });
         }
     }
 
@@ -820,8 +828,8 @@ impl MainWindow<'_> {
         self.set_progress(hwnd, Some(0));
         self.status(hwnd, "正在检查更新…");
 
-        let (client, dir) = (self.client.clone(), self.client_dir.clone());
-        let enabled = self.config.hot_update_enabled;
+        let (client, config) = (self.client.clone(), self.config.clone());
+        let dir = self.client_dir.clone();
         spawn(hwnd, move |ui| {
             let mut last: Option<(UpdatePhase, Instant)> = None;
             let mut report = |p: UpdateProgress| {
@@ -833,8 +841,12 @@ impl MainWindow<'_> {
                     ui.post(Event::UpdateProgress(id, p));
                 }
             };
-            let result = client.hot_update(enabled, &dir, &cancel, &mut report);
+            let result = client.hot_update(config.hot_update_enabled, &dir, &cancel, &mut report);
+            // The update may replace the executable, which Windows can refuse while it is being
+            // read: look at it only now, and before another update may start.
+            let game = inspect_game(&config, &dir);
             running.store(false, Ordering::Release);
+            ui.post(Event::GameClient(game));
             ui.post(Event::UpdateDone(id, result));
         });
     }
@@ -918,6 +930,11 @@ impl MainWindow<'_> {
     }
 }
 
+fn inspect_game(config: &LauncherConfig, dir: &Path) -> Option<Compatibility> {
+    let executable = launch::find_game(config, dir).ok()?;
+    Compatibility::of_file(&executable).ok()
+}
+
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 impl Window for MainWindow<'_> {
@@ -961,6 +978,10 @@ impl Window for MainWindow<'_> {
             }
             Event::Config(Err(e)) => {
                 set_text(hwnd, ID_ANNOUNCEMENT, &format!("公告获取失败：{e}"));
+            }
+            Event::GameClient(compatibility) => {
+                let notice = compatibility.map_or("", Compatibility::describe);
+                set_text(hwnd, ID_GAME_CLIENT, notice);
             }
             Event::Login(result) => self.login_finished(hwnd, result),
             Event::UpdateProgress(id, p) if id == self.update.borrow().id => {

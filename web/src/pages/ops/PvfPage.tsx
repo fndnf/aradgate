@@ -37,6 +37,7 @@ import { useUpload } from "../../state/UploadContext";
 export function PvfPage() {
   const { completed, lastUploaded, clearLastUploaded } = useUpload();
   const { data, error, loading, reload } = useAsync(api.listPvfVersions, String(completed));
+  const channel = useAsync(api.getChannelStatus, String(completed), 15_000);
   const [pending, setPending] = useState<PvfVersion | null>(null);
 
   const versions = data?.versions ?? [];
@@ -62,6 +63,18 @@ export function PvfPage() {
           </Button>
         }
       />
+      {channel.data?.restart_needed && (
+        <Notice
+          tone="warn"
+          action={
+            <Link to="/ops/channel" className="btn btn-secondary btn-sm">
+              前往重启频道
+            </Link>
+          }
+        >
+          新 PVF 已于 {formatTime(channel.data.pvf_deployed_at)} 部署到游戏目录，但频道尚未重启。重启频道后玩家才会加载新版本。
+        </Notice>
+      )}
       <UploadPanel />
       {uploadedVersion && !uploadedVersion.is_live && (
         <Notice
@@ -176,6 +189,7 @@ export function PvfPage() {
           onDone={() => {
             clearLastUploaded();
             reload();
+            channel.reload();
           }}
         />
       )}

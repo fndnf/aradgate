@@ -139,6 +139,7 @@ func (s *Server) pvfDeploy(action string) handlerFunc {
 		if err != nil {
 			return err
 		}
+		s.recordPVFDeployed(ctx)
 		out := struct {
 			*ops.DeployResult
 			Action  string         `json:"action"`
@@ -167,6 +168,9 @@ func (s *Server) restartChannel(ctx context.Context, r *http.Request, mode strin
 		params["mode"], params["completed"] = res.Mode, res.Completed
 	}
 	s.record(r, "ops", "channel.restart", s.cfg.DockerContainer, params, err)
+	if err == nil {
+		s.recordChannelRestarted(ctx)
+	}
 	rep := &restartReport{OK: err == nil, RestartResult: res, err: err}
 	if err != nil {
 		rep.Code, rep.Error = apperr.Code(err), err.Error()
@@ -178,7 +182,8 @@ func (s *Server) restartChannel(ctx context.Context, r *http.Request, mode strin
 }
 
 func (s *Server) channelStatus(w http.ResponseWriter, r *http.Request) error {
-	return writeJSON(w, http.StatusOK, s.channel.Status(r.Context()))
+	base := s.channel.Status(r.Context())
+	return writeJSON(w, http.StatusOK, s.enrichChannelStatus(r.Context(), base))
 }
 
 func (s *Server) channelRestart(w http.ResponseWriter, r *http.Request) error {
@@ -316,7 +321,7 @@ func (s *Server) launcherConfig(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, c)
+	return writeJSON(w, http.StatusOK, s.enrichLauncherConfig(r.Context(), c))
 }
 
 func (s *Server) launcherConfigUpdate(w http.ResponseWriter, r *http.Request) error {
@@ -358,6 +363,9 @@ func (s *Server) launcherBuild(w http.ResponseWriter, r *http.Request) error {
 	if err := pkg.WriteZIP(w); err != nil {
 		log.Printf("launcher: build aborted: %v", err)
 		panic(http.ErrAbortHandler)
+	}
+	if saved, cfgErr := s.launcher.Config(r.Context()); cfgErr == nil {
+		s.recordLauncherBuilt(r.Context(), saved)
 	}
 	return nil
 }

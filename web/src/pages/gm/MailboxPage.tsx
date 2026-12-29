@@ -5,6 +5,7 @@ import type { MailFilter } from "../../api/types";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { AsyncBody, Pager, Segmented } from "../../components/gm/controls";
 import type { CharacterRef } from "../../components/gm/GmContext";
+import { ItemBadge } from "../../components/gm/ItemBadge";
 import { CharacterPicker } from "../../components/gm/SearchSelect";
 import { Button, Empty, Hash, Notice, PageHeader, Panel, Pill } from "../../components/ui";
 import { formatTime } from "../../lib/format";
@@ -135,7 +136,24 @@ export function MailboxContent() {
                               <b>{m.character || "—"}</b>
                               <small className="dim"> {m.cid || ""}</small>
                             </td>
-                            <td>{m.item_name ?? (m.item_id ? "未收录物品" : m.gold ? "金币" : "无附件")}</td>
+                            <td>
+                              {m.item_id ? (
+                                <ItemBadge
+                                  name={m.item_name}
+                                  itemId={m.item_id}
+                                  rarity={m.item_rarity}
+                                  upgrade={m.upgrade}
+                                  amplifyOption={m.amplify_option}
+                                  amplifyValue={m.amplify_value}
+                                  seperateUpgrade={m.seperate_upgrade}
+                                  sealFlag={m.seal_flag}
+                                />
+                              ) : m.gold ? (
+                                "金币"
+                              ) : (
+                                "无附件"
+                              )}
+                            </td>
                             <td>{m.item_id ? <Hash value={String(m.item_id)} /> : "—"}</td>
                             <td className="num">{m.item_id ? formatCount(m.count) : "—"}</td>
                             <td className="num">{m.gold ? formatCount(m.gold) : "—"}</td>

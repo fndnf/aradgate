@@ -217,6 +217,7 @@ export function BagWorkspace({
                               <ItemBadge
                                 name={i.item_name}
                                 itemId={i.item_id}
+                                rarity={i.item_rarity}
                                 upgrade={i.upgrade}
                                 amplifyOption={i.amplify_option}
                                 amplifyValue={i.amplify_value}

@@ -37,7 +37,7 @@ export function LauncherPage() {
     <>
       <PageHeader title="登录器与密钥" description="填好配置，生成 ZIP 发给玩家，解压到客户端目录即可使用。" />
       {config.data ? (
-        <LauncherForm initial={config.data} />
+        <LauncherForm initial={config.data} onBuilt={config.reload} />
       ) : config.error ? (
         <LoadError message={config.error} onRetry={config.reload} />
       ) : (
@@ -89,12 +89,21 @@ const ARCHES: { value: LauncherArch; name: string; detail: string }[] = [
   { value: "arm64", name: "Windows ARM64 (arm64)", detail: "骁龙笔记本等 ARM 电脑" },
 ];
 
-function LauncherForm({ initial }: { initial: LauncherConfig }) {
+function stripLauncherMeta({
+  last_built_at: _lb,
+  rebuild_recommended: _rr,
+  rebuild_reasons: _rs,
+  ...rest
+}: LauncherConfig): LauncherConfig {
+  return rest;
+}
+
+function LauncherForm({ initial, onBuilt }: { initial: LauncherConfig; onBuilt: () => void }) {
   const notify = useToast();
   const navigate = useNavigate();
-  const [saved, setSaved] = useState(initial);
+  const [saved, setSaved] = useState(() => stripLauncherMeta(initial));
   const [form, setForm] = useState<LauncherConfig>(() => ({
-    ...initial,
+    ...stripLauncherMeta(initial),
     gateway_url: initial.gateway_url || window.location.origin,
   }));
   const [arch, setArch] = useState<LauncherArch>("amd64");
@@ -152,6 +161,7 @@ function LauncherForm({ initial }: { initial: LauncherConfig }) {
       const file = await api.buildLauncher({ arch, ...cleaned, pvf_protection: current?.mode ?? pvfMode });
       downloadBlob(file.blob, file.filename);
       notify("ok", `已生成 ${file.filename}`);
+      onBuilt();
     });
 
   return (
@@ -310,6 +320,15 @@ function LauncherForm({ initial }: { initial: LauncherConfig }) {
 
       <Panel title="生成安装包" description="解压到客户端目录即可使用。">
         <div className="stack">
+          {initial.rebuild_recommended && (
+            <Notice tone="warn">
+              <b>建议重新生成登录器</b>：
+              {initial.rebuild_reasons?.length ? initial.rebuild_reasons.join("、") : "配置或密钥已更新"}。
+            </Notice>
+          )}
+          {initial.last_built_at && !initial.rebuild_recommended && (
+            <p className="field-hint">上次生成时间：{formatTime(initial.last_built_at)}</p>
+          )}
           <fieldset className="arch">
             <legend className="visually-hidden">目标系统</legend>
             {ARCHES.map((a) => (

@@ -547,15 +547,53 @@
   place-items: center;
   min-height: 100dvh;
   padding: 32px 16px;
+  background:
+    radial-gradient(640px 360px at 50% 0%, rgb(232 176 66 / 0.11), transparent 72%),
+    radial-gradient(480px 300px at 50% 100%, rgb(106 163 248 / 0.05), transparent 70%),
+    var(--bg);
 }
 .auth-card {
-  width: min(400px, 100%);
+  position: relative;
+  width: min(420px, 100%);
+  padding: 28px 28px 30px;
+  border: 1px solid var(--line-strong);
+  border-top-color: color-mix(in srgb, var(--gold) 45%, var(--line-strong));
+  border-radius: var(--radius-l);
+  background: linear-gradient(180deg, rgb(27 30 40 / 0.92), rgb(19 21 28 / 0.98));
+  box-shadow:
+    0 1px 0 rgb(255 226 138 / 0.12) inset,
+    0 24px 60px rgb(0 0 0 / 0.55);
 }
 .auth-card.is-wide {
-  width: min(620px, 100%);
+  width: min(640px, 100%);
 }
-.auth-card .brand {
-  margin-bottom: 28px;
+.auth-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+.auth-gate-slot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-s);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  background: linear-gradient(180deg, rgb(232 176 66 / 0.14), rgb(12 13 17 / 0.6));
+}
+.auth-kicker {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  opacity: 0.85;
+}
+.auth-title {
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 .auth-lead {
   margin-top: 6px;
@@ -563,8 +601,61 @@
 }
 .auth-card h1 ~ .stack,
 .auth-card h1 ~ .steps,
-.auth-card h1 ~ .notice {
-  margin-top: 24px;
+.auth-card h1 ~ .notice,
+.auth-card h1 ~ .redeem-prefill {
+  margin-top: 20px;
+}
+.redeem-prefill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--gold) 7%, var(--bg));
+}
+.redeem-prefill code {
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.redeem-reward-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  border-radius: var(--radius-m);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 9%, var(--surface)), var(--bg));
+}
+.redeem-reward-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.redeem-reward-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.redeem-reward-grid > div {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+.redeem-reward-grid dt {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.redeem-reward-grid dd {
+  margin-top: 2px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
 }
 .steps {
   display: grid;

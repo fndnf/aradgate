@@ -679,7 +679,12 @@ function CodesModal({ batch, onClose, onChanged }: { batch: CdkBatch; onClose: (
                         <td className="nowrap">{formatTime(c.created_at)}</td>
                         <td>
                           <div className="row-actions">
-                            <CopyButton text={c.code} variant="ghost" />
+                            <CopyButton text={c.code} label="复制码" variant="ghost" />
+                            <CopyButton
+                              text={`${window.location.origin}/redeem?code=${encodeURIComponent(c.code)}`}
+                              label="直达链接"
+                              variant="ghost"
+                            />
                             {c.status === "active" && (
                               <Button size="sm" variant="danger" onClick={() => setRevoking(c.code)}>
                                 作废

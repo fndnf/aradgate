@@ -332,6 +332,7 @@ type MailRecord struct {
 	Kind            string    `json:"kind"`
 	ItemID          int64     `json:"item_id"`
 	ItemName        string    `json:"item_name"`
+	ItemRarity      *int64    `json:"item_rarity,omitempty"`
 	Count           int64     `json:"count"`
 	Upgrade         int64     `json:"upgrade"`
 	AmplifyOption   int64     `json:"amplify_option"`
@@ -416,7 +417,11 @@ func (s *Service) Mails(ctx context.Context, q MailQuery) (*List[MailRecord], er
 	for i := range out.Items {
 		m := &out.Items[i]
 		item, ok := items[m.ItemID]
-		m.ItemName = item.Name
+		if ok {
+			m.ItemName = item.Name
+			r := item.Rarity
+			m.ItemRarity = &r
+		}
 		switch {
 		case m.Kind == kindGold:
 		case m.Kind != kindBasic:

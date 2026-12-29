@@ -54,23 +54,39 @@ export function DashboardPage() {
           title="游戏频道"
           to="/ops/channel"
           source={channel}
-          state={(d) => (d.container.state === "running" && d.database.connected !== false ? "done" : "attention")}
-          value={() => container.label}
+          state={(d) =>
+            d.container.state === "running" && d.database.connected !== false && !d.restart_needed
+              ? "done"
+              : "attention"
+          }
+          value={(d) => (d.restart_needed ? "待重启生效" : container.label)}
           detail={(d) =>
             d.database.connected === false
               ? "数据库连接失败"
-              : d.container.started_at
-                ? `${formatRelative(d.container.started_at)}启动`
-                : d.container.name || "容器信息未上报"
+              : d.restart_needed
+                ? `PVF ${formatRelative(d.pvf_deployed_at)}已部署，重启频道后生效`
+                : d.container.started_at
+                  ? `${formatRelative(d.container.started_at)}启动`
+                  : d.container.name || "容器信息未上报"
           }
         />
         <Stage
           title="玩家登录器"
           to="/ops/launcher"
           source={launcher}
-          state={(d) => (d.server_name && d.gateway_url ? "done" : "attention")}
-          value={(d) => (d.server_name && d.gateway_url ? d.server_name : "待配置")}
-          detail={(d) => d.gateway_url || "填写服务器名称和网关地址"}
+          state={(d) => (d.server_name && d.gateway_url && !d.rebuild_recommended ? "done" : "attention")}
+          value={(d) =>
+            d.rebuild_recommended
+              ? "建议重新打包"
+              : d.server_name && d.gateway_url
+                ? d.server_name
+                : "待配置"
+          }
+          detail={(d) =>
+            d.rebuild_recommended
+              ? d.rebuild_reasons?.join("、") || "配置或密钥已变化，请重新生成登录器"
+              : d.gateway_url || "填写服务器名称和网关地址"
+          }
         />
       </ol>
 

@@ -20,6 +20,7 @@ import {
 } from "../../components/gm/CharacterActions";
 import { AsyncBody, BotBadge, OnlinePill } from "../../components/gm/controls";
 import { characterName, characterRef, useGm, type DraftAttachment } from "../../components/gm/GmContext";
+import { ItemBadge } from "../../components/gm/ItemBadge";
 import { useOnlineGuard } from "../../components/gm/OnlineConflictModal";
 import { Icon, type IconName } from "../../components/Icon";
 import { Button, CopyButton, Empty, Fact, Field, Hash, LoadError, Loading, Notice, Panel, Pill } from "../../components/ui";
@@ -601,7 +602,24 @@ function PlayerMailTab({ character }: { character?: GmCharacter }) {
                   <tbody>
                     {data.items.map((m, i) => (
                       <tr key={m.id || i} title={m.title}>
-                        <td>{m.item_name ?? (m.item_id ? "未收录物品" : m.gold ? "金币" : "无附件")}</td>
+                        <td>
+                          {m.item_id ? (
+                            <ItemBadge
+                              name={m.item_name}
+                              itemId={m.item_id}
+                              rarity={m.item_rarity}
+                              upgrade={m.upgrade}
+                              amplifyOption={m.amplify_option}
+                              amplifyValue={m.amplify_value}
+                              seperateUpgrade={m.seperate_upgrade}
+                              sealFlag={m.seal_flag}
+                            />
+                          ) : m.gold ? (
+                            "金币"
+                          ) : (
+                            "无附件"
+                          )}
+                        </td>
                         <td>{m.item_id ? <Hash value={String(m.item_id)} /> : "—"}</td>
                         <td className="num">{m.item_id ? formatCount(m.count) : "—"}</td>
                         <td className="num">{m.gold ? formatCount(m.gold) : "—"}</td>
@@ -629,25 +647,25 @@ function PlayerMailTab({ character }: { character?: GmCharacter }) {
 }
 
 function PlayerAuditTab({ uid, cid }: { uid: number; cid?: number }) {
-  const query = `uid:${uid}`;
+  const target = `uid:${uid}`;
   const state = useAsync(
-    (signal) => api.listAuditLogs({ q: query, page: 1, page_size: 30 }, signal),
-    query,
+    (signal) => api.listAuditLogs({ target, page: 1, page_size: 30 }, signal),
+    target,
   );
 
   return (
     <Panel
       title="相关操作记录"
-      description={`当前按 ${query} 检索审计日志${cid ? `（也可按 cid:${cid} 查单角色记录）` : ""}。`}
+      description={`已精确筛选目标 ${target}${cid ? `（也可按 cid:${cid} 查单角色记录）` : ""}。`}
       flush
       actions={
         <>
           {cid && (
-            <Link to={`/logs?q=cid:${cid}`} className="btn btn-secondary btn-sm">
+            <Link to={`/logs?target=cid:${cid}`} className="btn btn-secondary btn-sm">
               按 CID {cid} 查全部日志
             </Link>
           )}
-          <Link to={`/logs?q=${encodeURIComponent(query)}`} className="btn btn-secondary btn-sm">
+          <Link to={`/logs?target=${encodeURIComponent(target)}`} className="btn btn-secondary btn-sm">
             在操作日志中打开
           </Link>
         </>

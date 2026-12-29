@@ -125,6 +125,7 @@ type BagItem struct {
 	UIID            int64  `json:"ui_id,omitempty"`
 	ItemID          int64  `json:"item_id"`
 	ItemName        string `json:"item_name"`
+	ItemRarity      *int64 `json:"item_rarity,omitempty"`
 	ItemType        uint8  `json:"item_type"`
 	Count           int64  `json:"count"`
 	Grade           int64  `json:"grade"`
@@ -229,7 +230,11 @@ func (s *Service) nameItems(ctx context.Context, items []BagItem) error {
 		return err
 	}
 	for i := range items {
-		items[i].ItemName = known[items[i].ItemID].Name
+		if it, ok := known[items[i].ItemID]; ok {
+			items[i].ItemName = it.Name
+			r := it.Rarity
+			items[i].ItemRarity = &r
+		}
 	}
 	return nil
 }

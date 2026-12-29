@@ -19,10 +19,11 @@ export function AuditPage() {
   const notify = useToast();
   const [params, setParams] = useSearchParams();
   const urlModule = params.get("module") ?? "";
+  const urlTarget = params.get("target") ?? "";
   const urlQuery = params.get("q") ?? "";
   const [moduleInput, setModuleInput] = useState(urlModule);
   const [keywordInput, setKeywordInput] = useState(urlQuery);
-  const [filter, setFilter] = useState({ module: urlModule, q: urlQuery, page: 1 });
+  const [filter, setFilter] = useState({ module: urlModule, target: urlTarget, q: urlQuery, page: 1 });
   const [selected, setSelected] = useState<AuditLog | null>(null);
   const [clearing, setClearing] = useState(false);
   const [busy, setBusy] = useState<"export" | "import" | null>(null);
@@ -32,8 +33,12 @@ export function AuditPage() {
   useEffect(() => {
     setModuleInput(urlModule);
     setKeywordInput(urlQuery);
-    setFilter((f) => (f.module === urlModule && f.q === urlQuery ? f : { module: urlModule, q: urlQuery, page: 1 }));
-  }, [urlModule, urlQuery]);
+    setFilter((f) =>
+      f.module === urlModule && f.target === urlTarget && f.q === urlQuery
+        ? f
+        : { module: urlModule, target: urlTarget, q: urlQuery, page: 1 },
+    );
+  }, [urlModule, urlTarget, urlQuery]);
 
   const { data, error, loading, reload } = useAsync(
     (signal) => api.listAuditLogs({ ...filter, page_size: PAGE_SIZE }, signal),
@@ -43,7 +48,7 @@ export function AuditPage() {
   useEffect(() => {
     const next = { module: moduleInput.trim(), q: keywordInput.trim() };
     const timer = window.setTimeout(() => {
-      setFilter((f) => (f.module === next.module && f.q === next.q ? f : { ...next, page: 1 }));
+      setFilter((f) => (f.module === next.module && f.q === next.q ? f : { ...f, ...next, page: 1 }));
       setParams(
         (p) => {
           if (next.module) p.set("module", next.module);
@@ -78,7 +83,7 @@ export function AuditPage() {
   };
 
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
-  const filtered = filter.module !== "" || filter.q !== "";
+  const filtered = filter.module !== "" || filter.target !== "" || filter.q !== "";
 
   return (
     <>
@@ -92,7 +97,7 @@ export function AuditPage() {
               busy={busy === "export"}
               onClick={() =>
                 void run("export", async () => {
-                  const file = await api.exportAuditLogs({ module: filter.module, q: filter.q });
+                  const file = await api.exportAuditLogs({ module: filter.module, target: filter.target, q: filter.q });
                   downloadBlob(file.blob, file.filename);
                 })
               }
@@ -149,6 +154,24 @@ export function AuditPage() {
               <option key={m} value={m} />
             ))}
           </datalist>
+          {filter.target && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="close"
+              onClick={() =>
+                setParams(
+                  (p) => {
+                    p.delete("target");
+                    return p;
+                  },
+                  { replace: true },
+                )
+              }
+            >
+              精确目标：{filter.target}
+            </Button>
+          )}
           <div className="log-tools-end">
             {data && <span className="dim">共 {data.total} 条</span>}
             <Button size="sm" icon="refresh" busy={loading && !!data} onClick={reload}>

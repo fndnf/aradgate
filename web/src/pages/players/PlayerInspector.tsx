@@ -147,7 +147,7 @@ export function PlayerInspector({
       </div>
 
       <div className="inspector-foot">
-        <Link to={`/logs?q=uid:${uid}`} className="btn btn-ghost btn-sm">
+        <Link to={`/logs?target=uid:${uid}`} className="btn btn-ghost btn-sm">
           操作记录
         </Link>
         <Link to={workbenchUrl} className="btn btn-primary btn-sm">
@@ -542,6 +542,7 @@ function QuickBagPreview({
                   <ItemBadge
                     name={it.item_name}
                     itemId={it.item_id}
+                    rarity={it.item_rarity}
                     upgrade={it.upgrade}
                     amplifyOption={it.amplify_option}
                     amplifyValue={it.amplify_value}

@@ -117,7 +117,10 @@ function toChannelStatus(raw: unknown): ChannelStatus {
       latency_ms: num(d, "latency_ms", "ping_ms"),
       error: optStr(d, "error") ?? optStr(o, "db_error"),
     },
-    restart_mode: optStr(o, "restart_mode"),
+    restart_mode: optStr(o, "restart_mode") ?? optStr(obj(o.topology), "restart_mode"),
+    pvf_deployed_at: time(o, "pvf_deployed_at"),
+    channel_restarted_at: time(o, "channel_restarted_at"),
+    restart_needed: bool(o, "restart_needed") ?? false,
   };
 }
 
@@ -161,6 +164,9 @@ function toLauncherConfig(raw: unknown): LauncherConfig {
     launcher_exe_name: str(o, "launcher_exe_name") || DEFAULT_LAUNCHER_EXE,
     pvf_protection: protectionMode(o, "pvf_protection"),
     assist_defaults: Object.fromEntries(ASSIST_KEYS.map((k) => [k, bool(assist, k) ?? true])) as AssistDefaults,
+    last_built_at: time(o, "last_built_at"),
+    rebuild_recommended: bool(o, "rebuild_recommended") ?? false,
+    rebuild_reasons: strings(o, "rebuild_reasons"),
   };
 }
 
@@ -484,7 +490,13 @@ export async function getLauncherConfig(signal?: AbortSignal): Promise<LauncherC
   return toLauncherConfig(await requestJson("/ops/launcher/config", { signal }));
 }
 
-export async function saveLauncherConfig({ pvf_protection: _, ...config }: LauncherConfig): Promise<void> {
+export async function saveLauncherConfig({
+  pvf_protection: _p,
+  last_built_at: _lb,
+  rebuild_recommended: _rr,
+  rebuild_reasons: _rs,
+  ...config
+}: LauncherConfig): Promise<void> {
   await requestJson("/ops/launcher/config", { method: "PUT", json: config });
 }
 
@@ -519,7 +531,7 @@ export async function listAuditLogs(query: AuditQuery, signal?: AbortSignal): Pr
   };
 }
 
-export async function exportAuditLogs(query: Pick<AuditQuery, "module" | "q">): Promise<DownloadedFile> {
+export async function exportAuditLogs(query: Pick<AuditQuery, "module" | "target" | "q">): Promise<DownloadedFile> {
   const res = await send("/audit/logs/export", { query, headers: { Accept: "*/*" } });
   assertNotHtml(res);
   return {

@@ -96,3 +96,25 @@ func TestListExportImportClear(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestExactTargetFilter(t *testing.T) {
+	ctx := context.Background()
+	l := newLogger(t)
+	for _, target := range []string{"uid:100", "uid:100 player00", "uid:1001 player01", "cid:100 sword"} {
+		if err := l.Log(ctx, Entry{Module: "gm", Action: "cera.recharge", Target: target, ActorType: "admin", ActorName: "root"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, total, err := l.List(ctx, Filter{Target: "uid:100"}, 1, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(items) != 2 {
+		t.Fatalf("expected 2 exact matches for uid:100, got %d (%+v)", total, items)
+	}
+	for _, it := range items {
+		if it.Target == "uid:1001 player01" {
+			t.Fatalf("prefix leak: matched %q for Target=uid:100", it.Target)
+		}
+	}
+}

@@ -7,6 +7,8 @@
 extern const volatile char ARADGATE_PROXY_MARKER[];
 const volatile char ARADGATE_PROXY_MARKER[] = "ARADGATE_IJL15_PROXY";
 
+void aradgate_wine_compat_init(void);
+
 static HMODULE g_module;
 static PVOID volatile g_original;
 
@@ -122,6 +124,7 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved) {
         aradgate_pvf_crypto_init(stays);
         if (stays) {
             aradgate_host_redirect_init(module);
+            aradgate_wine_compat_init();
             /* Safe under the loader lock: a new thread only starts after DllMain returns. */
             thread = CreateThread(NULL, 0, assist_is_off() ? aradgate_log_worker : aradgate_worker,
                                   module, 0, NULL);

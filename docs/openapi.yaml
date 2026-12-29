@@ -372,7 +372,7 @@ paths:
   /api/v1/gateway/config:
     get:
       tags: [Gateway]
-      summary: Fetch server name, announcement, channels, hot-update flag, assist defaults, and publickey fingerprint
+      summary: Fetch server name, announcement, channels, hot-update flag, assist defaults, publickey fingerprint, and background_sha256 (empty for the built-in artwork)
       responses:
         "200": { description: Gateway client config }
 
@@ -382,6 +382,18 @@ paths:
       summary: Download current RSA publickey.pem
       responses:
         "200": { description: PEM public key }
+
+  /api/v1/gateway/background:
+    get:
+      tags: [Gateway]
+      summary: Download the custom launcher background, identified by background_sha256 in the gateway config
+      responses:
+        "200":
+          description: JPEG or PNG image
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        "404": { description: The launcher uses its built-in artwork (BACKGROUND_NOT_SET) }
 
   /api/v1/gateway/register:
     post:
@@ -696,6 +708,29 @@ paths:
       summary: Update launcher, announcement, hot-update, and assist default config
       responses:
         "200": { description: Config saved }
+
+  /api/v1/ops/launcher/background:
+    put:
+      tags: [OpsLauncher]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Replace the launcher background; launchers already handed out fetch it on their next start
+      description: The launcher shows it at 520x484, scaled and centre-cropped to fill. Use 1040x968 for high-DPI screens.
+      requestBody:
+        required: true
+        description: At most 3 MiB, 200 to 4096 pixels wide and high
+        content:
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/png: { schema: { type: string, format: binary } }
+      responses:
+        "200": { description: "Background saved: background_sha256, size_bytes, width, height" }
+        "400": { description: Not a usable JPEG or PNG image }
+        "413": { description: The image is larger than 3 MiB }
+    delete:
+      tags: [OpsLauncher]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Restore the built-in launcher background
+      responses:
+        "200": { description: Built-in background restored }
 
   /api/v1/ops/launcher/build:
     post:

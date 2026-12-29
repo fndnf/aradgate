@@ -444,6 +444,84 @@
 .assist-grid .switch {
   min-height: 40px;
 }
+.backdrop {
+  display: grid;
+  grid-template-columns: minmax(0, 416px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.backdrop-stage {
+  position: relative;
+  aspect-ratio: 520 / 484;
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  background: #0f1118;
+}
+.backdrop-stage.is-over {
+  border-color: var(--gold);
+}
+.backdrop-stage > img,
+.backdrop-stage > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.backdrop-stage > canvas {
+  cursor: move;
+  touch-action: none;
+}
+.backdrop-stage:has(> canvas:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+/* The same shading and text positions as in the launcher, whose picture is 520 pixels wide. */
+.backdrop-shade {
+  position: absolute;
+  inset: 0;
+  padding: 4.5cqw;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent 78%, #0f1118),
+    linear-gradient(to top, rgb(8 9 13 / 0.7), transparent 19%),
+    linear-gradient(to bottom, rgb(8 9 13 / 0.86), transparent 27%);
+}
+.backdrop-shade > b {
+  display: block;
+  padding-left: 9cqw;
+  overflow: hidden;
+  font-size: 4cqw;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.backdrop-shade > div {
+  position: absolute;
+  right: 5.4%;
+  bottom: 3.4%;
+  left: 4%;
+  height: 25%;
+  padding: 1.6cqw 2.7cqw;
+  overflow: hidden;
+  border: 1px solid #3d311f;
+  border-radius: var(--radius-s);
+  background: #0f1016;
+}
+.backdrop-shade small,
+.backdrop-shade p {
+  font-size: 2.4cqw;
+}
+.backdrop-shade small {
+  color: #b08d57;
+}
+.backdrop-shade p {
+  white-space: pre-line;
+}
+.backdrop input[type="range"] {
+  width: 100%;
+  accent-color: var(--gold);
+}
 .arch {
   display: grid;
   gap: 10px;
@@ -733,6 +811,7 @@
 }
 
 @media (max-width: 860px) {
+  .backdrop,
   .mode-options {
     grid-template-columns: minmax(0, 1fr);
   }

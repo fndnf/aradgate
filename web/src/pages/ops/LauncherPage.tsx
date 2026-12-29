@@ -24,9 +24,11 @@ import { formatTime } from "../../lib/format";
 import { ASSIST_LABELS, PVF_PROTECTION_LABELS } from "../../lib/labels";
 import { useAsync } from "../../lib/useAsync";
 import { useToast } from "../../state/ToastContext";
+import { LauncherBackground } from "./LauncherBackground";
 
 export function LauncherPage() {
   const config = useAsync(api.getLauncherConfig);
+  const background = useAsync(api.getLauncherBackground);
   const { hash } = useLocation();
 
   useEffect(() => {
@@ -37,7 +39,10 @@ export function LauncherPage() {
     <>
       <PageHeader title="登录器与密钥" description="填好配置，生成 ZIP 发给玩家，解压到客户端目录即可使用。" />
       {config.data ? (
-        <LauncherForm initial={config.data} onBuilt={config.reload} />
+        <>
+          <LauncherForm initial={config.data} customBackground={!!background.data} onBuilt={config.reload} />
+          <LauncherBackground config={config.data} background={background} />
+        </>
       ) : config.error ? (
         <LoadError message={config.error} onRetry={config.reload} />
       ) : (
@@ -98,7 +103,15 @@ function stripLauncherMeta({
   return rest;
 }
 
-function LauncherForm({ initial, onBuilt }: { initial: LauncherConfig; onBuilt: () => void }) {
+function LauncherForm({
+  initial,
+  customBackground,
+  onBuilt,
+}: {
+  initial: LauncherConfig;
+  customBackground: boolean;
+  onBuilt: () => void;
+}) {
   const notify = useToast();
   const navigate = useNavigate();
   const [saved, setSaved] = useState(() => stripLauncherMeta(initial));
@@ -374,6 +387,7 @@ function LauncherForm({ initial, onBuilt }: { initial: LauncherConfig; onBuilt: 
             encrypt={pvfMode === "encrypt"}
             gameHost={hostProblem ? "" : cleaned.game_host}
             publicKey={form.include_publickey ?? false}
+            background={customBackground}
           />
           {error && <Notice>{error}</Notice>}
           <Button variant="primary" icon="download" busy={busy === "build"} disabled={!valid || busy !== null} onClick={() => void build()}>
@@ -433,12 +447,14 @@ function ZipContents({
   encrypt,
   gameHost,
   publicKey,
+  background,
 }: {
   exe: string;
   assist: boolean;
   encrypt: boolean;
   gameHost: string;
   publicKey: boolean;
+  background: boolean;
 }) {
   const dll = assist || encrypt || gameHost !== "";
   const redirect = gameHost && `start.dnf.tw → ${gameHost}`;
@@ -450,6 +466,7 @@ function ZipContents({
   const files: [path: string, detail: string][] = [
     [exe, "登录器，玩家双击运行"],
     ["aradgate/launcher.json", "网关地址和公告等配置"],
+    ...(background ? ([["aradgate/background.img", "自定义登录器背景"]] satisfies [string, string][]) : []),
     ...(dll
       ? ([
           ["aradgate/assist_x86.dll", dllDetail.filter(Boolean).join("，")],

@@ -343,6 +343,30 @@ func (s *Server) launcherConfigUpdate(w http.ResponseWriter, r *http.Request) er
 	return writeJSON(w, http.StatusOK, c)
 }
 
+func (s *Server) launcherBackgroundUpdate(w http.ResponseWriter, r *http.Request) error {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, launcher.MaxBackgroundBytes))
+	if err != nil {
+		return err
+	}
+	b, err := s.launcher.Backgrounds().Set(data)
+	s.record(r, "ops", "launcher.background", "custom", map[string]any{"sha256": b.SHA256, "size_bytes": len(data)}, err)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{
+		"background_sha256": b.SHA256, "size_bytes": len(b.Data), "width": b.Width, "height": b.Height,
+	})
+}
+
+func (s *Server) launcherBackgroundReset(w http.ResponseWriter, r *http.Request) error {
+	err := s.launcher.Backgrounds().Clear()
+	s.record(r, "ops", "launcher.background", "default", nil, err)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{"background_sha256": ""})
+}
+
 func (s *Server) launcherBuild(w http.ResponseWriter, r *http.Request) error {
 	var req launcher.BuildRequest
 	if err := readJSON(w, r, &req, false); err != nil {

@@ -25,8 +25,12 @@ func newService(t *testing.T) (*Service, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
+	backgrounds, err := OpenBackgroundStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	bins := t.TempDir()
-	return NewService(store, bins, "http://localhost:8080", func() string { return "PEM" }), bins
+	return NewService(store, backgrounds, bins, "http://localhost:8080", func() string { return "PEM" }), bins
 }
 
 func build(t *testing.T, s *Service, reqJSON string) map[string]string {

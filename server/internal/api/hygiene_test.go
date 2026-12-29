@@ -181,7 +181,7 @@ func isKnownCLIGroupOrLeaf(prefix []string, tok string) bool {
 	case "pvf":
 		return tok == "protection"
 	case "cera":
-		return tok == "ratio"
+		return tok == "ratio" || tok == "online-reward"
 	}
 	return false
 }

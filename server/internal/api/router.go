@@ -90,6 +90,7 @@ func newServer(cfg config.Config, now func() time.Time) (_ *Server, err error) {
 	}
 	s.pvf.SetDeployHook(func(context.Context, ops.DeployEvent) { s.items.Start(false, "deploy") })
 	s.gm = gm.NewService(s.game, s.store, s.items)
+	s.gm.SetOnlineRewardHook(s.recordOnlineRewardRun())
 	s.cdk = cdk.NewService(s.store, s.gateway, s.gm, now)
 	s.channel = ops.NewChannel(cfg, s.game)
 	s.launcher = launcher.NewService(s.store, cfg.ClientBinsDir, cfg.PublicURL, func() string { return keys.Info().PublicKey })
@@ -225,6 +226,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	write("PUT /api/v1/gm/cera/ratio", s.ceraRatioUpdate)
 	write("POST /api/v1/gm/cera/recharge", s.ceraRecharge)
 	write("POST /api/v1/gm/cera/init", s.ceraInit)
+	read("GET /api/v1/gm/cera/online-reward", s.ceraOnlineReward)
+	write("PUT /api/v1/gm/cera/online-reward", s.ceraOnlineRewardUpdate)
+	write("POST /api/v1/gm/cera/online-reward/run", s.ceraOnlineRewardRun)
 
 	write("POST /api/v1/gm/mail/send", s.mailSend)
 	write("POST /api/v1/gm/mail/batch", s.mailBatch)

@@ -29,6 +29,7 @@ type Service struct {
 	items *pvf.Indexer
 
 	jobs   batchJobs
+	reward *onlineReward
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -37,6 +38,7 @@ type Service struct {
 func NewService(game *mysql.Store, store *sqlite.Store, items *pvf.Indexer) *Service {
 	s := &Service{db: game.DB(), store: store, items: items}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
+	s.initOnlineReward()
 	return s
 }
 

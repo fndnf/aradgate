@@ -34,6 +34,9 @@ import type {
   ItemQuery,
   MailContent,
   MailQuery,
+  OnlineRewardConfig,
+  OnlineRewardRun,
+  OnlineRewardStatus,
   Timestamp,
 } from "./types";
 
@@ -357,6 +360,58 @@ export async function rechargeCera(body: CeraRechargeRequest): Promise<void> {
 export async function initCera(uid: number): Promise<CeraBalance> {
   const o = unwrap(await requestJson("/gm/cera/init", { method: "POST", json: { uid } }), "balance", "account");
   return { cera: num(o, "cera"), cera_point: num(o, "cera_point") };
+}
+
+function toOnlineRewardRun(o: Obj): OnlineRewardRun {
+  return {
+    ran_at: time(o, "ran_at"),
+    online_accounts: num(o, "online_accounts") ?? 0,
+    awarded: num(o, "awarded") ?? 0,
+    failed: num(o, "failed") ?? 0,
+    cera: num(o, "cera") ?? 0,
+    cera_point: num(o, "cera_point") ?? 0,
+    error: optStr(o, "error"),
+  };
+}
+
+function toOnlineRewardStatus(raw: unknown): OnlineRewardStatus {
+  const o = obj(raw);
+  const cfg = obj(o.config);
+  const last = o.last_run && typeof o.last_run === "object" ? toOnlineRewardRun(obj(o.last_run)) : null;
+  return {
+    config: {
+      enabled: bool(cfg, "enabled") ?? false,
+      interval_minutes: num(cfg, "interval_minutes") ?? 10,
+      cera: num(cfg, "cera") ?? 0,
+      cera_point: num(cfg, "cera_point") ?? 0,
+      exclude_bots: bool(cfg, "exclude_bots") ?? true,
+    },
+    running: bool(o, "running") ?? false,
+    next_run_at: time(o, "next_run_at"),
+    last_run: last,
+    total_runs: num(o, "total_runs") ?? 0,
+    total_awards: num(o, "total_awards") ?? 0,
+    total_cera: num(o, "total_cera") ?? 0,
+    total_cera_point: num(o, "total_cera_point") ?? 0,
+  };
+}
+
+export async function getOnlineReward(signal?: AbortSignal): Promise<OnlineRewardStatus> {
+  return toOnlineRewardStatus(await requestJson("/gm/cera/online-reward", { signal }));
+}
+
+export async function saveOnlineReward(config: Partial<OnlineRewardConfig>): Promise<OnlineRewardStatus> {
+  return toOnlineRewardStatus(await requestJson("/gm/cera/online-reward", { method: "PUT", json: config }));
+}
+
+export async function previewOnlineRewardRun(signal?: AbortSignal): Promise<DryRunPreview> {
+  return toDryRunPreview(
+    await requestJson("/gm/cera/online-reward/run", { method: "POST", json: { dry_run: true }, signal }),
+  );
+}
+
+export async function runOnlineReward(): Promise<OnlineRewardRun> {
+  return toOnlineRewardRun(obj(await requestJson("/gm/cera/online-reward/run", { method: "POST", json: {} })));
 }
 
 export async function sendMail(cid: number, mail: MailContent): Promise<void> {

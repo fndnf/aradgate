@@ -6,13 +6,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/aradgate/aradgate/internal/apperr"
+	"github.com/aradgate/aradgate/internal/audit"
 	"github.com/aradgate/aradgate/internal/gm"
 	"github.com/aradgate/aradgate/internal/pvf"
 	"github.com/aradgate/aradgate/internal/store/mysql"
@@ -329,6 +332,101 @@ func (s *Server) ceraInit(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return s.ceraWrite(w, r, "cera.init", req, s.gm.InitCera)
+}
+
+func (s *Server) recordOnlineRewardRun() func(gm.OnlineRewardRun) {
+	var lastOutage atomic.Bool
+	return func(run gm.OnlineRewardRun) {
+		hasErr := run.Error != "" || run.Failed > 0
+		if run.Awarded == 0 && !hasErr {
+			lastOutage.Store(false)
+			return
+		}
+		if run.Awarded == 0 && run.Error != "" {
+			if lastOutage.Swap(true) {
+				return
+			}
+		} else {
+			lastOutage.Store(false)
+		}
+		e := audit.Entry{
+			ActorType: "system",
+			ActorName: "aradgate-server",
+			Module:    "gm",
+			Action:    "cera.online-reward.grant",
+			Target:    fmt.Sprintf("online:%d", run.OnlineAccounts),
+			Params: audit.Params(map[string]any{
+				"online_accounts": run.OnlineAccounts,
+				"awarded":         run.Awarded,
+				"failed":          run.Failed,
+				"cera":            run.Cera,
+				"cera_point":      run.CeraPoint,
+			}),
+		}
+		if hasErr {
+			e.Status = audit.StatusFailed
+			if run.Error != "" {
+				e.ErrorMsg = run.Error
+			} else {
+				e.ErrorMsg = fmt.Sprintf("%d of %d online accounts failed", run.Failed, run.OnlineAccounts)
+			}
+		}
+		if err := s.audit.Log(context.Background(), e); err != nil {
+			log.Printf("audit: %s.%s could not be recorded: %v", e.Module, e.Action, err)
+		}
+	}
+}
+
+func (s *Server) ceraOnlineReward(w http.ResponseWriter, _ *http.Request) error {
+	return writeJSON(w, http.StatusOK, s.gm.OnlineRewardStatus())
+}
+
+func (s *Server) ceraOnlineRewardUpdate(w http.ResponseWriter, r *http.Request) error {
+	var req gm.OnlineRewardPatch
+	if err := readJSON(w, r, &req, false); err != nil {
+		return err
+	}
+	st, err := s.gm.SetOnlineReward(r.Context(), req)
+	params := map[string]any{"changes": req}
+	if err == nil {
+		params["config"] = st.Config
+	}
+	if err := s.gmDone(r, "cera.online-reward.config", "gm.online_cera", params, err); err != nil {
+		return err
+	}
+	return writeOK(w, http.StatusOK, st)
+}
+
+func (s *Server) ceraOnlineRewardRun(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		DryRun bool `json:"dry_run"`
+	}
+	if err := readJSON(w, r, &req, true); err != nil {
+		return err
+	}
+	run, err := s.gm.RunOnlineRewardNow(r.Context(), req.DryRun)
+	if req.DryRun {
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, http.StatusOK, dryRun("cera.online-reward.run", run.OnlineAccounts, []string{}, run))
+	}
+	params := map[string]any{
+		"online_accounts": run.OnlineAccounts,
+		"awarded":         run.Awarded,
+		"failed":          run.Failed,
+		"cera":            run.Cera,
+		"cera_point":      run.CeraPoint,
+	}
+	auditErr := err
+	if auditErr == nil && run.Failed > 0 {
+		auditErr = fmt.Errorf("%d of %d online accounts failed: %s", run.Failed, run.OnlineAccounts, run.Error)
+	}
+	s.record(r, "gm", "cera.online-reward.run", fmt.Sprintf("online:%d", run.OnlineAccounts), params, mysql.ClassifyError(auditErr))
+	if err != nil {
+		return err
+	}
+	return writeOK(w, http.StatusOK, run)
 }
 
 func (s *Server) ceraWrite(w http.ResponseWriter, r *http.Request, action string, req gm.CeraRequest,

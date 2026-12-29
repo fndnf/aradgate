@@ -901,6 +901,25 @@ paths:
       summary: Initialize/reset cera and cera_point for an account
       responses: { "200": { description: Initialized } }
 
+  /api/v1/gm/cera/online-reward:
+    get:
+      tags: [GMCera]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Get online character periodic cera reward configuration and runtime status
+      responses: { "200": { description: Online reward config and status } }
+    put:
+      tags: [GMCera]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Update online character periodic cera reward configuration
+      responses: { "200": { description: Online reward config updated } }
+
+  /api/v1/gm/cera/online-reward/run:
+    post:
+      tags: [GMCera]
+      security: [{ AdminSession: [] }, { BearerToken: [] }]
+      summary: Immediately run (or dry-run preview) one online cera reward grant
+      responses: { "200": { description: Grant summary or dry-run preview } }
+
   /api/v1/gm/mail/send:
     post:
       tags: [GMMail]

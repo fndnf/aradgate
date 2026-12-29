@@ -147,7 +147,7 @@ function Batches() {
                           </td>
                           <td className="cell-reward">{rewardSummary(b.reward)}</td>
                           <td className="num">
-                            <Link to={`/gm/cdk?tab=redemptions&batch=${b.id}`} title="查看这个礼包的兑换记录">
+                            <Link to={`/cdk?tab=redemptions&batch=${b.id}`} title="查看这个礼包的兑换记录">
                               {formatCount(b.used)} / {usageTotal(b)}
                             </Link>
                           </td>
@@ -679,7 +679,12 @@ function CodesModal({ batch, onClose, onChanged }: { batch: CdkBatch; onClose: (
                         <td className="nowrap">{formatTime(c.created_at)}</td>
                         <td>
                           <div className="row-actions">
-                            <CopyButton text={c.code} variant="ghost" />
+                            <CopyButton text={c.code} label="复制码" variant="ghost" />
+                            <CopyButton
+                              text={`${window.location.origin}/redeem?code=${encodeURIComponent(c.code)}`}
+                              label="直达链接"
+                              variant="ghost"
+                            />
                             {c.status === "active" && (
                               <Button size="sm" variant="danger" onClick={() => setRevoking(c.code)}>
                                 作废
@@ -817,11 +822,23 @@ function Redemptions({ initialBatch }: { initialBatch: string }) {
                             {batchName && <small className="dim cell-sub">{batchName}</small>}
                           </td>
                           <td>
-                            {r.account ?? "—"}
+                            {r.uid !== undefined ? (
+                              <Link to={`/players/${r.uid}${r.cid ? `?cid=${r.cid}` : ""}`}>
+                                {r.account ?? `UID ${r.uid}`}
+                              </Link>
+                            ) : (
+                              r.account ?? "—"
+                            )}
                             {r.uid !== undefined && <small className="dim cell-sub">UID {r.uid}</small>}
                           </td>
                           <td>
-                            {r.character ?? (r.cid ? `CID ${r.cid}` : "—")}
+                            {r.uid !== undefined && r.cid ? (
+                              <Link to={`/players/${r.uid}?cid=${r.cid}`}>
+                                {r.character ?? `CID ${r.cid}`}
+                              </Link>
+                            ) : (
+                              r.character ?? (r.cid ? `CID ${r.cid}` : "—")
+                            )}
                             {r.character && r.cid && <small className="dim cell-sub">CID {r.cid}</small>}
                           </td>
                           <td>

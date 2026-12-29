@@ -5,6 +5,7 @@ import type { MailFilter } from "../../api/types";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { AsyncBody, Pager, Segmented } from "../../components/gm/controls";
 import type { CharacterRef } from "../../components/gm/GmContext";
+import { ItemBadge } from "../../components/gm/ItemBadge";
 import { CharacterPicker } from "../../components/gm/SearchSelect";
 import { Button, Empty, Hash, Notice, PageHeader, Panel, Pill } from "../../components/ui";
 import { formatTime } from "../../lib/format";
@@ -22,6 +23,15 @@ const VIEWS: { value: View; label: string }[] = [
 ];
 
 export function MailboxPage() {
+  return (
+    <>
+      <PageHeader title="邮件管理" description="查看已投递的邮件，清理玩家已经领取的记录。" />
+      <MailboxContent />
+    </>
+  );
+}
+
+export function MailboxContent() {
   const [params, setParams] = useSearchParams();
   const view = VIEWS.find((v) => v.value === params.get("view"))?.value ?? "all";
   const cidParam = Number(params.get("cid"));
@@ -45,21 +55,28 @@ export function MailboxPage() {
 
   return (
     <>
-      <PageHeader
-        title="邮件管理"
-        description="查看已投递的邮件，清理玩家已经领取的记录。"
-        actions={
-          <Button variant="danger" onClick={() => setPruning(true)}>
-            清空全部已领取邮件
-          </Button>
-        }
-      />
-      <Segmented
-        label="邮件范围"
-        options={VIEWS}
-        value={view}
-        onChange={(v) => setParams(v === "all" ? {} : { view: v }, { replace: true })}
-      />
+      <div className="toolbar-row">
+        <Segmented
+          label="邮件范围"
+          options={VIEWS}
+          value={view}
+          onChange={(v) =>
+            setParams(
+              (p) => {
+                p.set("mode", "mailbox");
+                if (v === "all") p.delete("view");
+                else p.set("view", v);
+                if (v !== "char") p.delete("cid");
+                return p;
+              },
+              { replace: true },
+            )
+          }
+        />
+        <Button size="sm" variant="danger" onClick={() => setPruning(true)}>
+          清空全部已领取邮件
+        </Button>
+      </div>
       {view === "char" && (
         <Panel title="收件角色">
           <div className="stack">
@@ -119,7 +136,24 @@ export function MailboxPage() {
                               <b>{m.character || "—"}</b>
                               <small className="dim"> {m.cid || ""}</small>
                             </td>
-                            <td>{m.item_name ?? (m.item_id ? "未收录物品" : m.gold ? "金币" : "无附件")}</td>
+                            <td>
+                              {m.item_id ? (
+                                <ItemBadge
+                                  name={m.item_name}
+                                  itemId={m.item_id}
+                                  rarity={m.item_rarity}
+                                  upgrade={m.upgrade}
+                                  amplifyOption={m.amplify_option}
+                                  amplifyValue={m.amplify_value}
+                                  seperateUpgrade={m.seperate_upgrade}
+                                  sealFlag={m.seal_flag}
+                                />
+                              ) : m.gold ? (
+                                "金币"
+                              ) : (
+                                "无附件"
+                              )}
+                            </td>
                             <td>{m.item_id ? <Hash value={String(m.item_id)} /> : "—"}</td>
                             <td className="num">{m.item_id ? formatCount(m.count) : "—"}</td>
                             <td className="num">{m.gold ? formatCount(m.gold) : "—"}</td>

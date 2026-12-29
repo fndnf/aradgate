@@ -6,6 +6,33 @@
 
 ---
 
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./landing/assets/aradgate/01-players-workbench.png" alt="玩家分栏工作台与右侧检查栏" /><br />
+      <sub><b>玩家分栏工作台</b> · 列表与右侧检查栏联动，就地充点券 / 发邮件 / 切角色</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./landing/assets/aradgate/02-player-bag.png" alt="角色背包编辑与 DNF 品级色" /><br />
+      <sub><b>角色背包管理</b> · DNF 品级色与强化/红字芯片、支持空槽添加物品</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./landing/assets/aradgate/03-pvf-release.png" alt="PVF 发布与物品索引同步" /><br />
+      <sub><b>PVF 发布闭环</b> · 归档部署、物品索引同步状态与持久待重启提醒</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./landing/assets/aradgate/04-redeem.png" alt="玩家 CDK 礼包兑换页" /><br />
+      <sub><b>玩家礼包兑换页（/redeem）</b> · 支持 URL 预填兑换码与奖励明细反馈</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## 核心特性
 
 - **开源登录网关**：账号注册（自动补齐 9 张基础表）、登录、改密、RSA-2048 凭证签发；零云端授权校验、永不过期、无心跳误封号。

@@ -9,6 +9,7 @@ import "./styles/base.css";
 import "./styles/components.css";
 import "./styles/pages.css";
 import "./styles/gm.css";
+import "./styles/workbench.css";
 import { App } from "./App";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

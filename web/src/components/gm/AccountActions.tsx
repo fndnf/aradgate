@@ -109,7 +109,7 @@ export function AccountActions({
   );
 }
 
-function UnbanModal({ account, onClose, onChanged }: { account: GmAccount; onClose: () => void; onChanged: () => void }) {
+export function UnbanModal({ account, onClose, onChanged }: { account: GmAccount; onClose: () => void; onChanged: () => void }) {
   const notify = useToast();
   const detail = useAsync((signal) => gm.getAccount(account.uid, signal), String(account.uid));
   const a = detail.data;
@@ -143,7 +143,7 @@ export function banTerm(a: GmAccount): string {
   return a.ban_until === undefined ? "" : `至 ${formatTime(a.ban_until)}`;
 }
 
-function PasswordModal({ account, onClose }: { account: GmAccount; onClose: () => void }) {
+export function PasswordModal({ account, onClose }: { account: GmAccount; onClose: () => void }) {
   const notify = useToast();
   const [password, setPassword] = useState("");
   const valid = /^[\x21-\x7e]{6,32}$/.test(password);
@@ -194,7 +194,7 @@ const BAN_PRESETS = [
   { value: "permanent", label: "永久" },
 ];
 
-function BanModal({ account, onClose, onChanged }: { account: GmAccount; onClose: () => void; onChanged: () => void }) {
+export function BanModal({ account, onClose, onChanged }: { account: GmAccount; onClose: () => void; onChanged: () => void }) {
   const notify = useToast();
   const [reason, setReason] = useState("");
   const [preset, setPreset] = useState("7");

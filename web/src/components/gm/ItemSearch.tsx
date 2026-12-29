@@ -78,7 +78,7 @@ export function ItemSearch({
                 "代码需要完整输入，名称可以只写一部分。也可以换个分类试试。"
               ) : (
                 <>
-                  请先在<Link to="/gm/items">物品索引与查找</Link>导入本地 PVF 物品代码。
+                  请先在<Link to="/items">物品库</Link>或<Link to="/ops/pvf">PVF 发布</Link>导入本地 PVF 物品代码。
                 </>
               )}
             </Empty>

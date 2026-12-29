@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { gatewayCharacters, gatewayRedeemCdk, getGatewayServerName } from "../api/gateway";
 import { outcomeUnknown } from "../api/gm";
 import { ApiError } from "../api/http";
 import type { GatewayPlayer, GatewayRedeemResult } from "../api/types";
 import { AuthFrame } from "../components/AuthFrame";
-import { Button, Field, Notice } from "../components/ui";
+import { Button, Field, Notice, Pill } from "../components/ui";
 import { errorMessage } from "../lib/errors";
 import { formatCount, jobLabel } from "../lib/gm";
 import { useAsync } from "../lib/useAsync";
@@ -38,6 +39,8 @@ function playerError(err: unknown): string {
 }
 
 export function RedeemPage() {
+  const [params] = useSearchParams();
+  const initialCode = (params.get("code") ?? "").replace(/\s/g, "").toUpperCase();
   const server = useAsync(getGatewayServerName);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -46,13 +49,23 @@ export function RedeemPage() {
   return (
     <AuthFrame
       brand={server.data || "AradGate"}
+      kicker="REDEEM · 礼包兑换"
       title="礼包兑换"
-      description={player ? "选择角色并输入兑换码。" : "先用游戏账号查询角色，再输入兑换码领取礼包。"}
+      description={player ? "选择领取角色，确认兑换码后奖励将直接发放到游戏内。" : "先用游戏账号验证身份，再领取专属礼包。"}
     >
+      {!player && initialCode && (
+        <div className="redeem-prefill">
+          <Pill tone="gold" dot>
+            已预填兑换码
+          </Pill>
+          <code className="mono">{initialCode}</code>
+        </div>
+      )}
       {player ? (
         <RedeemForm
           player={player}
           password={password}
+          initialCode={initialCode}
           onSwitch={() => {
             setPlayer(null);
             setPassword("");
@@ -138,10 +151,20 @@ function AccountForm({
   );
 }
 
-function RedeemForm({ player, password, onSwitch }: { player: GatewayPlayer; password: string; onSwitch: () => void }) {
+function RedeemForm({
+  player,
+  password,
+  initialCode,
+  onSwitch,
+}: {
+  player: GatewayPlayer;
+  password: string;
+  initialCode: string;
+  onSwitch: () => void;
+}) {
   const { characters } = player;
   const [cid, setCid] = useState(characters[0] ? String(characters[0].cid) : "");
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(initialCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GatewayRedeemResult | null>(null);
@@ -231,24 +254,35 @@ function RedeemForm({ player, password, onSwitch }: { player: GatewayPlayer; pas
 }
 
 function RedeemSuccess({ result: r }: { result: GatewayRedeemResult }) {
-  const lines = [
-    r.item_count > 0 ? `物品 ${formatCount(r.item_count)} 件，已发到角色邮箱` : "",
-    r.gold > 0 ? `金币 ${formatCount(r.gold)}，已发到角色邮箱` : "",
-    r.cera > 0 ? `点券 ${formatCount(r.cera)}，已到账` : "",
-    r.cera_point > 0 ? `代币 ${formatCount(r.cera_point)}，已到账` : "",
-  ].filter(Boolean);
+  const rewards = [
+    r.item_count > 0 ? { label: "物品", value: `${formatCount(r.item_count)} 件`, hint: "角色邮箱" } : null,
+    r.gold > 0 ? { label: "金币", value: formatCount(r.gold), hint: "角色邮箱" } : null,
+    r.cera > 0 ? { label: "点券", value: formatCount(r.cera), hint: "已到账" } : null,
+    r.cera_point > 0 ? { label: "代币", value: formatCount(r.cera_point), hint: "已到账" } : null,
+  ].filter(Boolean) as { label: string; value: string; hint: string }[];
+
   return (
-    <Notice tone="ok">
-      <b>兑换成功{r.batch_name && `：${r.batch_name}`}</b>
-      {lines.length > 0 ? (
-        <ul>
-          {lines.map((l) => (
-            <li key={l}>{l}</li>
+    <div className="redeem-reward-card" role="status">
+      <div className="redeem-reward-head">
+        <Pill tone="gold" dot>
+          兑换成功
+        </Pill>
+        {r.batch_name && <b>{r.batch_name}</b>}
+      </div>
+      {rewards.length > 0 ? (
+        <dl className="redeem-reward-grid">
+          {rewards.map((rw) => (
+            <div key={rw.label}>
+              <dt>
+                {rw.label} <small className="dim">· {rw.hint}</small>
+              </dt>
+              <dd>{rw.value}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
       ) : (
-        <p>请进游戏查收奖励。</p>
+        <p className="dim">奖励已发放到账，请进入游戏查收。</p>
       )}
-    </Notice>
+    </div>
   );
 }

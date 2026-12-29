@@ -29,6 +29,18 @@ export function ChannelPage() {
           </Button>
         }
       />
+      {data?.restart_needed && (
+        <Notice
+          tone="warn"
+          action={
+            <Button size="sm" variant="primary" icon="refresh" onClick={() => setConfirming(true)}>
+              立即重启频道
+            </Button>
+          }
+        >
+          现网 PVF 于 {formatTime(data.pvf_deployed_at)} 更新，频道尚未重启。重启后新 PVF 才会生效。
+        </Notice>
+      )}
       {error && <LoadError message={error} onRetry={reload} />}
       {!data ? (
         !error && <Loading />

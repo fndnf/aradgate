@@ -74,22 +74,24 @@ function toToken(o: Obj): ApiToken {
   };
 }
 
+function toPvfVersion(v: Obj, liveSha = ""): PvfVersion {
+  const sha256 = str(v, "sha256").toLowerCase();
+  return {
+    id: str(v, "id", "version_id"),
+    filename: str(v, "filename", "file_name") || "Script.pvf",
+    sha256,
+    size: num(v, "size", "size_bytes", "file_size") ?? 0,
+    note: str(v, "note", "remark"),
+    is_live: bool(v, "is_live", "live", "is_active") ?? (liveSha !== "" && sha256 === liveSha),
+    created_at: time(v, "created_at", "uploaded_at"),
+  };
+}
+
 function toPvfVersions(raw: unknown): PvfVersionList {
   const o = obj(raw);
   const live = obj(first(o, "live", "live_pvf", "active"));
   const liveSha = (str(o, "live_sha256", "active_sha256", "live_hash") || str(live, "sha256")).toLowerCase();
-  const versions = list(raw, "versions").map((v): PvfVersion => {
-    const sha256 = str(v, "sha256").toLowerCase();
-    return {
-      id: str(v, "id", "version_id"),
-      filename: str(v, "filename", "file_name") || "Script.pvf",
-      sha256,
-      size: num(v, "size", "size_bytes", "file_size") ?? 0,
-      note: str(v, "note", "remark"),
-      is_live: bool(v, "is_live", "live", "is_active") ?? (liveSha !== "" && sha256 === liveSha),
-      created_at: time(v, "created_at", "uploaded_at"),
-    };
-  });
+  const versions = list(raw, "versions").map((v) => toPvfVersion(v, liveSha));
   return { versions, live_sha256: liveSha || (versions.find((v) => v.is_live)?.sha256 ?? "") };
 }
 
@@ -115,7 +117,10 @@ function toChannelStatus(raw: unknown): ChannelStatus {
       latency_ms: num(d, "latency_ms", "ping_ms"),
       error: optStr(d, "error") ?? optStr(o, "db_error"),
     },
-    restart_mode: optStr(o, "restart_mode"),
+    restart_mode: optStr(o, "restart_mode") ?? optStr(obj(o.topology), "restart_mode"),
+    pvf_deployed_at: time(o, "pvf_deployed_at"),
+    channel_restarted_at: time(o, "channel_restarted_at"),
+    restart_needed: bool(o, "restart_needed") ?? false,
   };
 }
 
@@ -159,6 +164,9 @@ function toLauncherConfig(raw: unknown): LauncherConfig {
     launcher_exe_name: str(o, "launcher_exe_name") || DEFAULT_LAUNCHER_EXE,
     pvf_protection: protectionMode(o, "pvf_protection"),
     assist_defaults: Object.fromEntries(ASSIST_KEYS.map((k) => [k, bool(assist, k) ?? true])) as AssistDefaults,
+    last_built_at: time(o, "last_built_at"),
+    rebuild_recommended: bool(o, "rebuild_recommended") ?? false,
+    rebuild_reasons: strings(o, "rebuild_reasons"),
   };
 }
 
@@ -302,22 +310,23 @@ export async function listPvfVersions(signal?: AbortSignal): Promise<PvfVersionL
 }
 
 export interface UploadHandle {
-  done: Promise<void>;
+  done: Promise<PvfVersion | null>;
   abort: () => void;
 }
 
 // XMLHttpRequest because fetch does not report upload progress.
 export function uploadPvf(file: File, note: string, onProgress: (p: UploadProgress) => void): UploadHandle {
   const xhr = new XMLHttpRequest();
-  const done = new Promise<void>((resolve, reject) => {
+  const done = new Promise<PvfVersion | null>((resolve, reject) => {
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress({ loaded: e.loaded, total: e.total });
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
-          parseJson(xhr.status, xhr.responseText);
-          resolve();
+          const parsed = parseJson(xhr.status, xhr.responseText);
+          const v = toPvfVersion(obj(parsed));
+          resolve(v.id ? v : null);
         } catch (err) {
           reject(err);
         }
@@ -481,7 +490,13 @@ export async function getLauncherConfig(signal?: AbortSignal): Promise<LauncherC
   return toLauncherConfig(await requestJson("/ops/launcher/config", { signal }));
 }
 
-export async function saveLauncherConfig({ pvf_protection: _, ...config }: LauncherConfig): Promise<void> {
+export async function saveLauncherConfig({
+  pvf_protection: _p,
+  last_built_at: _lb,
+  rebuild_recommended: _rr,
+  rebuild_reasons: _rs,
+  ...config
+}: LauncherConfig): Promise<void> {
   await requestJson("/ops/launcher/config", { method: "PUT", json: config });
 }
 
@@ -516,7 +531,7 @@ export async function listAuditLogs(query: AuditQuery, signal?: AbortSignal): Pr
   };
 }
 
-export async function exportAuditLogs(query: Pick<AuditQuery, "module" | "q">): Promise<DownloadedFile> {
+export async function exportAuditLogs(query: Pick<AuditQuery, "module" | "target" | "q">): Promise<DownloadedFile> {
   const res = await send("/audit/logs/export", { query, headers: { Accept: "*/*" } });
   assertNotHtml(res);
   return {

@@ -32,7 +32,7 @@ export function LoginPage() {
   };
 
   return (
-    <AuthFrame title="登录管理台">
+    <AuthFrame kicker="ADMIN · 2FA" title="登录管理台" description="使用管理员账号与验证器动态码进入 AradGate 运维台。">
       <form className="stack" onSubmit={submit}>
         <Field label="用户名">
           {(p) => (

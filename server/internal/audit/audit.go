@@ -37,8 +37,8 @@ type Entry struct {
 }
 
 type Filter struct {
-	Module, Action, Actor, Status, Query string
-	From, To                             time.Time
+	Module, Action, Actor, Status, Target, Query string
+	From, To                                     time.Time
 }
 
 type Logger struct {
@@ -112,6 +112,10 @@ func (f Filter) where() (string, []any) {
 		if c.val != "" {
 			add(c.col+" = ?", c.val)
 		}
+	}
+	if f.Target != "" {
+		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Target)
+		add(`(target = ? OR target LIKE ? ESCAPE '\')`, f.Target, esc+" %")
 	}
 	if f.Query != "" {
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Query) + "%"

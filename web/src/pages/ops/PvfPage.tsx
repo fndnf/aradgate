@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import * as api from "../../api/client";
+import * as gm from "../../api/gm";
 import {
   PVF_PROTECTION_MODES,
   type DryRunPreview,
@@ -27,38 +28,79 @@ import {
 } from "../../components/ui";
 import { errorMessage } from "../../lib/errors";
 import { formatBytes, formatDuration, formatTime, toDate } from "../../lib/format";
+import { formatCount } from "../../lib/gm";
 import { PVF_PROTECTION_LABELS } from "../../lib/labels";
 import { useAsync } from "../../lib/useAsync";
 import { useToast } from "../../state/ToastContext";
 import { useUpload } from "../../state/UploadContext";
 
-type Pending = { kind: "deploy" | "rollback"; version: PvfVersion };
-
 export function PvfPage() {
-  const { completed } = useUpload();
+  const { completed, lastUploaded, clearLastUploaded } = useUpload();
   const { data, error, loading, reload } = useAsync(api.listPvfVersions, String(completed));
-  const [pending, setPending] = useState<Pending | null>(null);
+  const channel = useAsync(api.getChannelStatus, String(completed), 15_000);
+  const [pending, setPending] = useState<PvfVersion | null>(null);
 
   const versions = data?.versions ?? [];
   const live = versions.find((v) => v.is_live);
   const liveTime = toDate(live?.created_at)?.getTime();
-  const canRollback = (v: PvfVersion) => {
+  const isOlderThanLive = (v: PvfVersion) => {
     const t = toDate(v.created_at)?.getTime();
-    return liveTime === undefined || t === undefined || t < liveTime;
+    return liveTime !== undefined && t !== undefined && t < liveTime;
   };
+  const uploadedVersion =
+    lastUploaded && !lastUploaded.is_live
+      ? (versions.find((v) => v.id === lastUploaded.id) ?? lastUploaded)
+      : null;
 
   return (
     <>
       <PageHeader
-        title="PVF 发布与回滚"
-        description="上传只会归档为新版本，部署后才会替换游戏服务器上的 Script.pvf。"
+        title="PVF 发布"
+        description="上传归档 Script.pvf 后部署到游戏服；历史版本可随时重新部署回退。"
         actions={
           <Button icon="refresh" onClick={reload} busy={loading && !!data}>
             刷新
           </Button>
         }
       />
+      {channel.data?.restart_needed && (
+        <Notice
+          tone="warn"
+          action={
+            <Link to="/ops/channel" className="btn btn-secondary btn-sm">
+              前往重启频道
+            </Link>
+          }
+        >
+          新 PVF 已于 {formatTime(channel.data.pvf_deployed_at)} 部署到游戏目录，但频道尚未重启。重启频道后玩家才会加载新版本。
+        </Notice>
+      )}
       <UploadPanel />
+      {uploadedVersion && !uploadedVersion.is_live && (
+        <Notice
+          tone="ok"
+          action={
+            <div className="actions">
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  setPending(uploadedVersion);
+                  clearLastUploaded();
+                }}
+              >
+                立即部署此版本
+              </Button>
+              <Button size="sm" variant="ghost" onClick={clearLastUploaded}>
+                稍后
+              </Button>
+            </div>
+          }
+        >
+          <b>{uploadedVersion.note || uploadedVersion.filename}</b> 已归档（{formatBytes(uploadedVersion.size)}），尚未替换现网。
+        </Notice>
+      )}
+      <PvfIndexStrip liveSha256={data?.live_sha256 ?? ""} />
       <Panel
         title="版本历史"
         actions={
@@ -123,14 +165,9 @@ export function PvfPage() {
                         <a className="btn btn-secondary btn-sm" href={api.downloadPvfUrl(v.id)} download>
                           下载明文
                         </a>
-                        {!v.is_live && canRollback(v) && (
-                          <Button size="sm" onClick={() => setPending({ kind: "rollback", version: v })}>
-                            回滚
-                          </Button>
-                        )}
                         {!v.is_live && (
-                          <Button size="sm" onClick={() => setPending({ kind: "deploy", version: v })}>
-                            部署
+                          <Button size="sm" onClick={() => setPending(v)}>
+                            {isOlderThanLive(v) ? "部署回退" : "部署"}
                           </Button>
                         )}
                       </div>
@@ -143,8 +180,110 @@ export function PvfPage() {
         )}
       </Panel>
       {(data || error) && <ProtectionPanel liveSha256={data?.live_sha256 ?? ""} />}
-      {pending && <PublishModal {...pending} live={live} onClose={() => setPending(null)} onDone={reload} />}
+      {pending && (
+        <PublishModal
+          version={pending}
+          isRollback={isOlderThanLive(pending)}
+          live={live}
+          onClose={() => setPending(null)}
+          onDone={() => {
+            clearLastUploaded();
+            reload();
+            channel.reload();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+function PvfIndexStrip({ liveSha256 }: { liveSha256: string }) {
+  const notify = useToast();
+  const [polling, setPolling] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const state = useAsync(gm.getItemIndex, liveSha256, polling ? 1500 : undefined);
+  const idx = state.data;
+  const running = idx?.state === "running";
+
+  useEffect(() => {
+    if (!idx) return;
+    if (idx.state === "running") setPolling(true);
+    else if (polling) setPolling(false);
+  }, [idx, polling]);
+
+  const synced = Boolean(liveSha256 && idx?.pvf_sha256 && idx.pvf_sha256.toLowerCase() === liveSha256.toLowerCase());
+  const stale = Boolean(liveSha256 && idx && idx.state !== "running" && !synced);
+
+  const rebuild = async () => {
+    setStarting(true);
+    try {
+      await gm.startItemIndex();
+      setPolling(true);
+      state.reload();
+      notify("ok", "已开始刷新本地 PVF 物品索引");
+    } catch (err) {
+      notify("danger", `无法更新索引：${errorMessage(err)}`);
+    }
+    setStarting(false);
+  };
+
+  return (
+    <Panel
+      title="物品索引状态"
+      description="部署新 PVF 后服务端会自动刷新物品代码索引，供 GM 物品库、邮件和背包检索使用。"
+      actions={
+        <div className="actions">
+          {running ? (
+            <Pill tone="info" dot>
+              正在构建索引
+            </Pill>
+          ) : synced ? (
+            <Pill tone="ok" dot>
+              已与现网同步 · {formatCount(idx?.total)} 件
+            </Pill>
+          ) : stale ? (
+            <Pill tone="warn" dot>
+              索引与现网不一致
+            </Pill>
+          ) : (
+            <Pill>尚未构建</Pill>
+          )}
+          <Button size="sm" icon="refresh" busy={starting || running} onClick={() => void rebuild()}>
+            {running ? "索引中" : "立即刷新索引"}
+          </Button>
+          <Link to="/items" className="btn btn-ghost btn-sm">
+            打开物品库
+          </Link>
+        </div>
+      }
+    >
+      {running && idx && (
+        <div className="upload-live">
+          <div className="upload-live-head">
+            <span>{idx.phase ?? "正在解析物品"}</span>
+            <span>
+              {idx.progress !== null
+                ? `${Math.floor(idx.progress * 100)}%`
+                : idx.processed !== undefined
+                  ? `已处理 ${formatCount(idx.processed)}`
+                  : ""}
+            </span>
+          </div>
+          <Progress value={idx.progress} label="物品索引构建进度" />
+        </div>
+      )}
+      {!running && idx?.state === "failed" && (
+        <Notice>{idx.error ?? "上次索引构建失败，请点击右侧重试。"}</Notice>
+      )}
+      {!running && idx && idx.state !== "failed" && (
+        <div className="index-strip-meta dim">
+          <span>
+            已索引哈希：{idx.pvf_sha256 ? <Hash value={idx.pvf_sha256} /> : "—"}
+          </span>
+          <span>最近完成：{formatTime(idx.finished_at, "尚未构建")}</span>
+        </div>
+      )}
+    </Panel>
   );
 }
 
@@ -293,18 +432,24 @@ function ProtectionForm({ status, onChanged }: { status: PvfProtection; onChange
 }
 
 function PublishModal({
-  kind,
   version,
+  isRollback,
   live,
   onClose,
   onDone,
-}: Pending & { live?: PvfVersion; onClose: () => void; onDone: () => void }) {
+}: {
+  version: PvfVersion;
+  isRollback: boolean;
+  live?: PvfVersion;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const notify = useToast();
   const [restart, setRestart] = useState(false);
   const [preview, setPreview] = useState<DryRunPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
-  const verb = kind === "deploy" ? "部署" : "回滚";
+  const verb = isRollback ? "部署回退" : "部署";
 
   const runPreview = async () => {
     setPreviewing(true);
@@ -320,13 +465,14 @@ function PublishModal({
 
   return (
     <ConfirmModal
-      title={kind === "deploy" ? "部署这个版本" : "回滚到这个版本"}
+      title={isRollback ? "部署回退到历史版本" : "部署这个版本"}
       confirmLabel={restart ? `${verb}并重启频道` : verb}
+      tone="primary"
       onClose={onClose}
       onConfirm={async () => {
         const body = { restart_channel: restart };
-        if (kind === "deploy") await api.deployPvf(version.id, body);
-        else await api.rollbackPvf(version.id, body);
+        if (isRollback) await api.rollbackPvf(version.id, body);
+        else await api.deployPvf(version.id, body);
         notify("ok", restart ? `已${verb}，频道正在重启` : `已${verb}，重启频道后生效`, {
           to: "/ops/channel",
           label: restart ? "查看启动日志" : "前往频道",
@@ -343,13 +489,19 @@ function PublishModal({
           <dt>替换为</dt>
           <dd>
             <b>{version.note || version.filename}</b>
+            {isRollback && (
+              <>
+                {" "}
+                <Pill tone="info">历史版本</Pill>
+              </>
+            )}
             <small className="dim">
               {formatBytes(version.size)}，{formatTime(version.created_at)}
             </small>
           </dd>
         </div>
       </dl>
-      <p>当前的 Script.pvf 会先备份，之后可以随时回滚。</p>
+      <p>当前的 Script.pvf 会先备份，之后可以随时重新部署任意版本。</p>
       <Checkbox
         checked={restart}
         onChange={(on) => {
@@ -360,13 +512,11 @@ function PublishModal({
         同时重启频道
         <small>在线玩家会断开连接。不勾选时，新 PVF 要等下次重启才生效。</small>
       </Checkbox>
-      {kind === "deploy" && (
-        <div>
-          <Button size="sm" busy={previewing} onClick={() => void runPreview()}>
-            预演，不做修改
-          </Button>
-        </div>
-      )}
+      <div>
+        <Button size="sm" busy={previewing} onClick={() => void runPreview()}>
+          预演，不做修改
+        </Button>
+      </div>
       {previewError && <Notice>{previewError}</Notice>}
       {preview && (
         <Notice tone={preview.warnings.length > 0 ? "warn" : "ok"}>

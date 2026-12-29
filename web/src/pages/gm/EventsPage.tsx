@@ -1,18 +1,49 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import * as gm from "../../api/gm";
 import type { GameEvent, GameEventRequest } from "../../api/types";
 import { ConfirmModal } from "../../components/ConfirmModal";
-import { AsyncBody, NumberField } from "../../components/gm/controls";
+import { AsyncBody, NumberField, Segmented } from "../../components/gm/controls";
 import { Button, Empty, Fact, Field, Notice, PageHeader, Panel, Pill } from "../../components/ui";
 import { errorMessage } from "../../lib/errors";
 import { formatTime } from "../../lib/format";
 import { useAsync } from "../../lib/useAsync";
 import { useToast } from "../../state/ToastContext";
+import { OnlineRewardPanel, RatioPanel } from "./CeraPage";
 
 const EMPTY: GameEventRequest = { event_type: 0, parameter1: 0, parameter2: 0, server_id: 0, expl: "" };
 
 export function EventsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "online-reward" ? "online-reward" : "events";
+  const onlineReward = useAsync(gm.getOnlineReward, tab === "online-reward" ? "on" : "", tab === "online-reward" ? 15_000 : undefined);
+  const ratio = useAsync(gm.getCeraRatio);
+
+  return (
+    <>
+      <PageHeader title="活动与赠送" description="配置游戏内活动，或开启角色在线定时赠送点券与代币。" />
+      <Segmented
+        label="活动与赠送分类"
+        options={[
+          { value: "events", label: "游戏活动" },
+          { value: "online-reward", label: "在线自动赠送与点券比例" },
+        ]}
+        value={tab}
+        onChange={(next) => setParams(next === "events" ? {} : { tab: next }, { replace: true })}
+      />
+      {tab === "online-reward" ? (
+        <div className="stack">
+          <OnlineRewardPanel state={onlineReward} onGranted={() => undefined} />
+          <RatioPanel ratio={ratio} />
+        </div>
+      ) : (
+        <GameEventsSection />
+      )}
+    </>
+  );
+}
+
+function GameEventsSection() {
   const notify = useToast();
   const presets = useAsync(gm.listEventPresets);
   const events = useAsync(gm.listEvents);
@@ -28,7 +59,6 @@ export function EventsPage() {
 
   return (
     <>
-      <PageHeader title="活动管理" description="选择预设会填好参数，也可以自己填写活动编码。" />
       <div className="launcher">
         <Panel title="添加活动">
           <form

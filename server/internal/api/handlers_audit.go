@@ -16,7 +16,7 @@ const maxAuditImport = 256 << 20
 
 func auditFilter(r *http.Request) (audit.Filter, error) {
 	q := r.URL.Query()
-	f := audit.Filter{Module: q.Get("module"), Action: q.Get("action"), Actor: q.Get("actor"), Status: q.Get("status"), Query: q.Get("q")}
+	f := audit.Filter{Module: q.Get("module"), Action: q.Get("action"), Actor: q.Get("actor"), Status: q.Get("status"), Target: q.Get("target"), Query: q.Get("q")}
 	for _, b := range []struct {
 		name string
 		dst  *time.Time

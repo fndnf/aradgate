@@ -29,6 +29,7 @@ const DatabaseFile = "aradgate.db"
 
 type Server struct {
 	cfg       config.Config
+	now       func() time.Time
 	store     *sqlite.Store
 	game      *mysql.Store
 	auth      *auth.Service
@@ -54,7 +55,7 @@ func NewServer(cfg config.Config) (*Server, error) {
 }
 
 func newServer(cfg config.Config, now func() time.Time) (_ *Server, err error) {
-	s := &Server{cfg: cfg}
+	s := &Server{cfg: cfg, now: now}
 	s.streams, s.stopStreams = context.WithCancel(context.Background())
 	defer func() {
 		if err != nil {

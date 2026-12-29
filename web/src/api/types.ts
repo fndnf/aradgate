@@ -150,6 +150,9 @@ export interface ChannelStatus {
     error?: string;
   };
   restart_mode?: string;
+  pvf_deployed_at?: Timestamp;
+  channel_restarted_at?: Timestamp;
+  restart_needed?: boolean;
 }
 
 export interface LogLine {
@@ -184,6 +187,9 @@ export interface LauncherConfig {
   launcher_exe_name?: string;
   pvf_protection?: PvfProtectionMode;
   assist_defaults: AssistDefaults;
+  last_built_at?: Timestamp;
+  rebuild_recommended?: boolean;
+  rebuild_reasons?: string[];
 }
 export type LauncherArch = "amd64" | "arm64";
 export interface LauncherBuildRequest extends LauncherConfig {
@@ -207,6 +213,7 @@ export interface AuditQuery {
   page?: number;
   page_size?: number;
   module?: string;
+  target?: string;
   q?: string;
 }
 export interface AuditPage {
@@ -423,7 +430,13 @@ export interface GmMail {
   title?: string;
   item_id?: number;
   item_name?: string;
+  item_rarity?: number;
   count?: number;
+  upgrade?: number;
+  amplify_option?: number;
+  amplify_value?: number;
+  seperate_upgrade?: number;
+  seal_flag?: boolean;
   gold?: number;
   read?: boolean;
   sent_at?: Timestamp;
@@ -466,6 +479,7 @@ export interface BagSlotItem {
   ui_id?: number;
   item_id: number;
   item_name?: string;
+  item_rarity?: number;
   item_type?: number;
   count: number;
   upgrade?: number;

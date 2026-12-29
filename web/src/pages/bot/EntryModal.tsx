@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import * as api from "../../api/bot";
 import type { BotEntry, BotOutfit, BotStatus, ItemCategory } from "../../api/types";
 import { ItemPickerModal } from "../../components/gm/ItemSearch";
@@ -133,7 +134,22 @@ export function EntryModal({
             <fieldset className="bot-outfit">
               <legend>外观模板</legend>
               <p className="field-hint">
-                模板目前只保存在 AradGate 中，不会改动角色身上的物品。要让其他玩家看到，请在 GM 控制台的背包编辑里给角色穿戴。
+                模板目前只保存在 AradGate 中，不会改动角色身上的物品。要让其他玩家看到实际穿戴效果：
+                {uid > 0 && cid > 0 ? (
+                  <>
+                    装备可在{" "}
+                    <Link to={`/players/${uid}?cid=${cid}&tab=bag`} onClick={onClose}>
+                      玩家工作台 → 背包管理
+                    </Link>{" "}
+                    写入空槽穿戴；时装与宠物请通过{" "}
+                    <Link to={`/players/${uid}?cid=${cid}&tab=mail`} onClick={onClose}>
+                      邮件发放
+                    </Link>
+                    。
+                  </>
+                ) : (
+                  "装备可在玩家工作台的背包管理中写入空槽穿戴，时装与宠物需通过邮件发放。"
+                )}
               </p>
               {PARTS.map((part) => {
                 const ids = partIds(outfit, part.key);

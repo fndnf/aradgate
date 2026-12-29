@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import * as api from "../../api/bot";
 import type { BotEntry, BotOutfit, BotStatus } from "../../api/types";
 import { ConfirmModal } from "../../components/ConfirmModal";
@@ -19,9 +20,27 @@ function outfitSummary({ equipment, avatars, pet }: BotOutfit): string {
 
 export function RosterPanel({ status, onChanged }: { status: BotStatus; onChanged: () => void }) {
   const notify = useToast();
-  const [query, setQuery] = useState("");
+  const [params, setParams] = useSearchParams();
+  const urlQuery = params.get("q") ?? "";
+  const [query, setQuery] = useState(urlQuery);
   const [editing, setEditing] = useState<BotEntry | "new" | null>(null);
   const [removing, setRemoving] = useState<BotEntry | null>(null);
+
+  useEffect(() => {
+    setQuery(urlQuery);
+  }, [urlQuery]);
+
+  const onQueryChange = (next: string) => {
+    setQuery(next);
+    setParams(
+      (p) => {
+        if (next.trim()) p.set("q", next.trim());
+        else p.delete("q");
+        return p;
+      },
+      { replace: true },
+    );
+  };
 
   const q = query.trim().toLowerCase();
   const shown = status.bots.filter(
@@ -44,7 +63,7 @@ export function RosterPanel({ status, onChanged }: { status: BotStatus; onChange
               aria-label="筛选名单"
               placeholder="角色、账号、分组或 UID"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => onQueryChange(e.target.value)}
             />
           )}
           <Button size="sm" icon="plus" onClick={() => setEditing("new")}>
@@ -83,13 +102,15 @@ export function RosterPanel({ status, onChanged }: { status: BotStatus; onChange
               {shown.map((b) => (
                 <tr key={b.uid}>
                   <td>
-                    <b>{botName(b)}</b>
+                    <Link to={`/players/${b.uid}?cid=${b.charac_no}`} style={{ fontWeight: 600 }}>
+                      {botName(b)}
+                    </Link>
                     <small className="bot-detail">
                       CID {b.charac_no}，位置 {b.charac_slot + 1}
                     </small>
                   </td>
                   <td>
-                    {b.account_name || "—"}
+                    <Link to={`/players/${b.uid}`}>{b.account_name || `UID ${b.uid}`}</Link>
                     <small className="bot-detail">UID {b.uid}</small>
                   </td>
                   <td>{b.group || <span className="dim">未分组</span>}</td>

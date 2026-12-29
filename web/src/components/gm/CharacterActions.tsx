@@ -12,16 +12,16 @@ import { NumberField } from "./controls";
 import { characterName, characterRef, useGm } from "./GmContext";
 import { useOnlineGuard } from "./OnlineConflictModal";
 
-type ClearAction = "clear-inventory" | "clear-avatar" | "clear-creature";
-type InstantAction = "infinite-weight" | "unlock-slots" | "max-subjob";
+export type ClearAction = "clear-inventory" | "clear-avatar" | "clear-creature";
+export type InstantAction = "infinite-weight" | "unlock-slots" | "max-subjob";
 type Open = ClearAction | "rename" | "change-job" | "set-pvp-level" | "set-level";
 
-const CLEAR: { action: ClearAction; label: string; what: string }[] = [
+export const CLEAR: { action: ClearAction; label: string; what: string }[] = [
   { action: "clear-inventory", label: "清理背包", what: "背包里的全部物品" },
   { action: "clear-avatar", label: "清理时装", what: "全部时装" },
   { action: "clear-creature", label: "清理宠物", what: "全部宠物" },
 ];
-const INSTANT: { action: InstantAction; label: string; done: string }[] = [
+export const INSTANT: { action: InstantAction; label: string; done: string }[] = [
   { action: "infinite-weight", label: "无限负重", done: "负重上限已提到最大" },
   { action: "unlock-slots", label: "一键左右槽", done: "左右槽已开启" },
   { action: "max-subjob", label: "副职业满级", done: "副职业已满级" },
@@ -185,7 +185,7 @@ export function CharacterActions({ character: c, onChanged }: { character: GmCha
   );
 }
 
-function ClearModal({
+export function ClearModal({
   character,
   action,
   title,
@@ -224,7 +224,7 @@ function ClearModal({
   );
 }
 
-function RenameModal({
+export function RenameModal({
   character,
   onConfirm,
   onClose,
@@ -258,7 +258,7 @@ function RenameModal({
   );
 }
 
-function JobModal({
+export function JobModal({
   character,
   onConfirm,
   onClose,
@@ -356,7 +356,7 @@ function JobModal({
   );
 }
 
-function LevelModal({
+export function LevelModal({
   title,
   label,
   name,

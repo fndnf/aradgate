@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { uploadPvf } from "../api/client";
+import type { PvfVersion } from "../api/types";
 import { errorMessage, isAbort } from "../lib/errors";
 import { useToast } from "./ToastContext";
 
@@ -15,6 +16,8 @@ export interface UploadState {
 interface UploadValue {
   upload: UploadState | null;
   completed: number;
+  lastUploaded: PvfVersion | null;
+  clearLastUploaded: () => void;
   start: (file: File, note: string) => void;
   cancel: () => void;
   dismiss: () => void;
@@ -26,6 +29,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   const notify = useToast();
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [completed, setCompleted] = useState(0);
+  const [lastUploaded, setLastUploaded] = useState<PvfVersion | null>(null);
   const abort = useRef<(() => void) | null>(null);
 
   const start = useCallback(
@@ -34,6 +38,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
       let lastTime = performance.now();
       let lastLoaded = 0;
       let speed = 0;
+      setLastUploaded(null);
       setUpload({ phase: "uploading", filename: file.name, loaded: 0, total: file.size, bytesPerSecond: 0 });
 
       const handle = uploadPvf(file, note, ({ loaded, total }) => {
@@ -56,10 +61,11 @@ export function UploadProvider({ children }: { children: ReactNode }) {
       abort.current = handle.abort;
 
       handle.done
-        .then(() => {
+        .then((version) => {
           setUpload(null);
+          setLastUploaded(version);
           setCompleted((n) => n + 1);
-          notify("ok", `${file.name} 已归档为新版本`, { to: "/ops/pvf", label: "查看版本" });
+          notify("ok", `${file.name} 已归档，可立即部署`, { to: "/ops/pvf", label: "前往部署" });
         })
         .catch((err: unknown) => {
           if (isAbort(err)) setUpload(null);
@@ -74,6 +80,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
 
   const cancel = useCallback(() => abort.current?.(), []);
   const dismiss = useCallback(() => setUpload(null), []);
+  const clearLastUploaded = useCallback(() => setLastUploaded(null), []);
 
   useEffect(() => () => abort.current?.(), []);
 
@@ -86,8 +93,8 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   }, [active]);
 
   const value = useMemo(
-    () => ({ upload, completed, start, cancel, dismiss }),
-    [upload, completed, start, cancel, dismiss],
+    () => ({ upload, completed, lastUploaded, clearLastUploaded, start, cancel, dismiss }),
+    [upload, completed, lastUploaded, clearLastUploaded, start, cancel, dismiss],
   );
   return <UploadContext.Provider value={value}>{children}</UploadContext.Provider>;
 }

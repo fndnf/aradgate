@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { GmPage } from "../../api/types";
 import type { AsyncState } from "../../lib/useAsync";
 import { Button, Field, LoadError, Loading, Pill } from "../ui";
@@ -76,7 +77,19 @@ export function NumberField({
   );
 }
 
-export function BotBadge() {
+export function BotBadge({ uid }: { uid?: number }) {
+  if (uid !== undefined && uid > 0) {
+    return (
+      <Link
+        to={`/bot?q=${uid}`}
+        title="在假人系统中查看"
+        onClick={(e) => e.stopPropagation()}
+        style={{ textDecoration: "none" }}
+      >
+        <Pill tone="info">假人</Pill>
+      </Link>
+    );
+  }
   return <Pill tone="info">假人</Pill>;
 }
 

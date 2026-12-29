@@ -4,7 +4,7 @@ import * as gm from "../../api/gm";
 import type { BatchMailPreview, BatchMailRequest, BatchMailResult, MailContent, MailTargetMode } from "../../api/types";
 import { AttachmentBuilder, attachmentProblem, describeAttachment, toWire } from "../../components/gm/AttachmentBuilder";
 import { Segmented } from "../../components/gm/controls";
-import { characterName, useGm, type CharacterRef, type MailDraft } from "../../components/gm/GmContext";
+import { characterName, newAttachment, useGm, type CharacterRef, type MailDraft } from "../../components/gm/GmContext";
 import { CharacterPicker, CharacterSearch } from "../../components/gm/SearchSelect";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { Button, Empty, Field, Notice, PageHeader, Panel, Pill, Switch } from "../../components/ui";
@@ -12,23 +12,29 @@ import { errorMessage } from "../../lib/errors";
 import { formatCount } from "../../lib/gm";
 import { onceOnly } from "../../lib/unknownOutcome";
 import { useToast } from "../../state/ToastContext";
+import { MailboxContent } from "./MailboxPage";
+
+type MailSection = "single" | "batch" | "mailbox";
 
 export function MailPage() {
   const [params, setParams] = useSearchParams();
-  const batch = params.get("mode") === "batch";
+  const modeParam = params.get("mode");
+  const section: MailSection =
+    modeParam === "batch" ? "batch" : modeParam === "mailbox" || params.has("view") ? "mailbox" : "single";
   return (
     <>
-      <PageHeader title="发送邮件" description="邮件由系统投递，角色在线时也可以发送。" />
+      <PageHeader title="邮件" description="系统邮件可在角色在线时直接投递，也支持查看与清理已领取记录。" />
       <Segmented
-        label="发送方式"
+        label="邮件功能"
         options={[
           { value: "single", label: "单发邮件" },
           { value: "batch", label: "批量邮件" },
+          { value: "mailbox", label: "投递记录" },
         ]}
-        value={batch ? "batch" : "single"}
-        onChange={(m) => setParams(m === "batch" ? { mode: "batch" } : {}, { replace: true })}
+        value={section}
+        onChange={(m) => setParams(m === "single" ? {} : { mode: m }, { replace: true })}
       />
-      {batch ? <BatchMail /> : <SingleMail />}
+      {section === "batch" ? <BatchMail /> : section === "mailbox" ? <MailboxContent /> : <SingleMail />}
     </>
   );
 }
@@ -107,19 +113,27 @@ function SingleMail() {
   const notify = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastSent, setLastSent] = useState<MailDraft | null>(null);
   const problem = recipient ? draftProblem(single) : "还没有选择收件角色";
 
   const submit = async () => {
     if (!recipient || problem) return;
+    const sentDraft: MailDraft = {
+      title: single.title,
+      body: single.body,
+      attachments: single.attachments.map((a) => ({ ...a })),
+    };
     setBusy(true);
     setError(null);
     try {
-      await onceOnly(() => gm.sendMail(recipient.cid, toContent(single)), "到邮件管理核对");
-      notify("ok", `已发送给 ${characterName(recipient)}，共 ${single.attachments.length} 件附件`, {
-        to: `/gm/mailbox?view=char&cid=${recipient.cid}`,
-        label: "查看邮件",
+      await onceOnly(() => gm.sendMail(recipient.cid, toContent(single)), "到投递记录核对");
+      notify("ok", `已发送给 ${characterName(recipient)}，共 ${single.attachments.length} 件附件（已自动清空附件）`, {
+        to: `/mail?mode=mailbox&view=char&cid=${recipient.cid}`,
+        label: "查看投递记录",
       });
+      setLastSent(sentDraft);
       patch({ recipient: null });
+      setDraft("single", { attachments: [] });
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -129,6 +143,33 @@ function SingleMail() {
   return (
     <div className="launcher">
       <div className="stack">
+        {lastSent && single.attachments.length === 0 && (
+          <Notice
+            tone="info"
+            action={
+              <div className="actions">
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setDraft("single", {
+                      title: lastSent.title,
+                      body: lastSent.body,
+                      attachments: lastSent.attachments.map((a) => newAttachment(a)),
+                    });
+                    setLastSent(null);
+                  }}
+                >
+                  复用上次附件（{lastSent.attachments.length} 件）
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setLastSent(null)}>
+                  忽略
+                </Button>
+              </div>
+            }
+          >
+            为防止误发给下一位玩家，上次发送后已自动清空附件。如需发送同一份奖励，可点击右侧恢复。
+          </Notice>
+        )}
         <Panel title="收件角色">
           <CharacterPicker value={recipient} onChange={(c) => patch({ recipient: c })} />
         </Panel>

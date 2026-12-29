@@ -92,7 +92,7 @@ function TargetAccount({
   );
 }
 
-function RechargePanel({
+export function RechargePanel({
   account,
   ratio,
   onDone,
@@ -247,7 +247,7 @@ function Balance({ label, from, add }: { label: string; from?: number; add: numb
   );
 }
 
-function RatioPanel({ ratio }: { ratio: AsyncState<CeraRatio | null> }) {
+export function RatioPanel({ ratio }: { ratio: AsyncState<CeraRatio | null> }) {
   const notify = useToast();
   const [draft, setDraft] = useState<CeraRatio | null>(null);
   const [saving, setSaving] = useState(false);
@@ -300,7 +300,7 @@ function RatioPanel({ ratio }: { ratio: AsyncState<CeraRatio | null> }) {
   );
 }
 
-function OnlineRewardPanel({
+export function OnlineRewardPanel({
   state,
   onGranted,
 }: {

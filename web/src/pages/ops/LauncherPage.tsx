@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import * as api from "../../api/client";
 import { ASSIST_KEYS, type AssistKey, type LauncherArch, type LauncherConfig, type RsaStatus } from "../../api/types";
 import { ConfirmModal } from "../../components/ConfirmModal";
@@ -91,6 +91,7 @@ const ARCHES: { value: LauncherArch; name: string; detail: string }[] = [
 
 function LauncherForm({ initial }: { initial: LauncherConfig }) {
   const notify = useToast();
+  const navigate = useNavigate();
   const [saved, setSaved] = useState(initial);
   const [form, setForm] = useState<LauncherConfig>(() => ({
     ...initial,
@@ -99,6 +100,7 @@ function LauncherForm({ initial }: { initial: LauncherConfig }) {
   const [arch, setArch] = useState<LauncherArch>("amd64");
   const [busy, setBusy] = useState<"save" | "build" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const protection = useAsync(api.getPvfProtection);
   const pvfMode = protection.data?.mode ?? initial.pvf_protection;
 
@@ -115,6 +117,13 @@ function LauncherForm({ initial }: { initial: LauncherConfig }) {
     launcher_exe_name: exeName(form.launcher_exe_name ?? ""),
   };
   const dirty = JSON.stringify(cleaned) !== JSON.stringify(saved);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const urlProblem = gatewayProblem(cleaned.gateway_url);
   const hostProblem = gameHostProblem(cleaned.game_host);
   const nameProblem = exeProblem(exeName(form.launcher_exe_name ?? ""));
@@ -316,7 +325,16 @@ function LauncherForm({ initial }: { initial: LauncherConfig }) {
           <div className="linked-setting">
             <span>
               客户端 PVF 保护
-              <Link to="/ops/pvf#protection">前往设置</Link>
+              <Link
+                to="/ops/pvf#protection"
+                onClick={(e) => {
+                  if (!dirty) return;
+                  e.preventDefault();
+                  setLeaveTo("/ops/pvf#protection");
+                }}
+              >
+                前往设置
+              </Link>
             </span>
             {pvfMode ? (
               <Pill tone={pvfMode === "none" ? "neutral" : "ok"} dot>
@@ -346,6 +364,46 @@ function LauncherForm({ initial }: { initial: LauncherConfig }) {
           {valid && dirty && <p className="field-hint">生成前会先保存当前修改。</p>}
         </div>
       </Panel>
+      {leaveTo && (
+        <Modal title="有未保存的登录器配置" onClose={() => setLeaveTo(null)} locked={busy !== null}>
+          <div className="modal-body">
+            <p>直接前往设置页会丢失刚刚修改但未保存的登录器配置。</p>
+            {error && <Notice>{error}</Notice>}
+          </div>
+          <div className="modal-foot">
+            <Button onClick={() => setLeaveTo(null)} disabled={busy !== null}>
+              留在此页
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy !== null}
+              onClick={() => {
+                const dest = leaveTo;
+                setLeaveTo(null);
+                navigate(dest);
+              }}
+            >
+              放弃修改并离开
+            </Button>
+            <Button
+              variant="primary"
+              busy={busy === "save"}
+              disabled={!valid || busy !== null}
+              onClick={() =>
+                void run("save", async () => {
+                  await save();
+                  notify("ok", "登录器配置已保存");
+                  const dest = leaveTo;
+                  setLeaveTo(null);
+                  navigate(dest);
+                })
+              }
+            >
+              保存并前往
+            </Button>
+          </div>
+        </Modal>
+      )}
     </form>
   );
 }

@@ -3,6 +3,7 @@ import * as api from "../api/client";
 import { ActorBadge } from "../components/ActorBadge";
 import { Icon } from "../components/Icon";
 import { Empty, Fact, Hash, LoadError, Loading, PageHeader, Panel, Pill } from "../components/ui";
+import { auditActionLabel, auditTargetLink } from "../lib/audit";
 import { containerState, databaseState, topologyLabel } from "../lib/channel";
 import { formatBytes, formatRelative, formatTime } from "../lib/format";
 import { useAsync, type AsyncState } from "../lib/useAsync";
@@ -24,7 +25,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="概览" description="玩家能进游戏，需要下面四个环节都就绪。" />
+      <PageHeader title="值班台" description="玩家能进游戏，需要下面四个环节都就绪。" />
 
       <ol className="chain" aria-label="开服链路">
         <Stage
@@ -85,19 +86,27 @@ export function DashboardPage() {
             <Empty title="还没有操作记录">部署、重启和密钥变更都会记录在这里。</Empty>
           ) : (
             <ul className="activity">
-              {logs.data.items.map((log, i) => (
-                <li key={log.id || i}>
-                  <span className={log.ok ? "dot dot-ok" : "dot dot-danger"} aria-label={log.ok ? "成功" : "失败"} role="img" />
-                  <div>
-                    <b>{log.action || log.module}</b>
-                    {log.target && <span className="dim"> {log.target}</span>}
-                    <div className="activity-meta">
-                      <ActorBadge log={log} />
+              {logs.data.items.map((log, i) => {
+                const targetTo = auditTargetLink(log.target);
+                return (
+                  <li key={log.id || i}>
+                    <span className={log.ok ? "dot dot-ok" : "dot dot-danger"} aria-label={log.ok ? "成功" : "失败"} role="img" />
+                    <div>
+                      <b title={log.action}>{auditActionLabel(log.module, log.action)}</b>
+                      {log.target && (
+                        <span className="dim">
+                          {" "}
+                          {targetTo ? <Link to={targetTo}>{log.target}</Link> : log.target}
+                        </span>
+                      )}
+                      <div className="activity-meta">
+                        <ActorBadge log={log} />
+                      </div>
                     </div>
-                  </div>
-                  <time title={formatTime(log.created_at)}>{formatRelative(log.created_at)}</time>
-                </li>
-              ))}
+                    <time title={formatTime(log.created_at)}>{formatRelative(log.created_at)}</time>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Panel>

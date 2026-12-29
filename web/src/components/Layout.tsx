@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import * as api from "../api/client";
+import * as gm from "../api/gm";
+import { GmProvider, useGm } from "./gm/GmContext";
 import { errorMessage } from "../lib/errors";
 import { useAsync } from "../lib/useAsync";
 import { useAuth } from "../state/AuthContext";
@@ -13,31 +15,40 @@ interface NavItem {
   to: string;
   label: string;
   icon: IconName;
-  note?: string;
-  except?: string;
+  badgeKey?: "mail";
 }
-const NAV: { title?: string; items: NavItem[] }[] = [
-  { items: [{ to: "/", label: "概览", icon: "gauge" }] },
+interface NavGroup {
+  title?: string;
+  bottom?: boolean;
+  items: NavItem[];
+}
+
+const NAV: NavGroup[] = [
+  { items: [{ to: "/", label: "值班台", icon: "gauge" }] },
   {
-    title: "运维中心",
+    title: "玩家运营",
     items: [
-      { to: "/ops/pvf", label: "PVF 发布与回滚", icon: "box" },
-      { to: "/ops/channel", label: "频道与实时日志", icon: "terminal" },
+      { to: "/players", label: "玩家", icon: "users" },
+      { to: "/mail", label: "邮件", icon: "mail", badgeKey: "mail" },
+      { to: "/cdk", label: "CDK 礼包", icon: "gift" },
+      { to: "/events", label: "活动与赠送", icon: "calendar" },
+      { to: "/items", label: "物品库", icon: "search" },
+    ],
+  },
+  {
+    title: "服务器",
+    items: [
+      { to: "/ops/pvf", label: "PVF 发布", icon: "box" },
       { to: "/ops/launcher", label: "登录器与密钥", icon: "package" },
+      { to: "/ops/channel", label: "频道与日志", icon: "terminal" },
+      { to: "/bot", label: "假人系统", icon: "shield" },
     ],
   },
   {
-    title: "游戏管理",
+    title: "设置",
+    bottom: true,
     items: [
-      { to: "/gm", label: "GM 管理", icon: "sword", except: "/gm/cdk" },
-      { to: "/gm/cdk", label: "CDK 礼包", icon: "gift" },
-      { to: "/bot", label: "假人系统", icon: "users" },
-    ],
-  },
-  {
-    title: "安全与审计",
-    items: [
-      { to: "/tokens", label: "API Token 与已授权设备", icon: "key" },
+      { to: "/tokens", label: "API Token 与设备", icon: "key" },
       { to: "/logs", label: "操作日志", icon: "scroll" },
     ],
   },
@@ -46,7 +57,9 @@ const NAV: { title?: string; items: NavItem[] }[] = [
 export function Layout() {
   return (
     <UploadProvider>
-      <Shell />
+      <GmProvider>
+        <Shell />
+      </GmProvider>
     </UploadProvider>
   );
 }
@@ -54,7 +67,27 @@ export function Layout() {
 function Shell() {
   const [navOpen, setNavOpen] = useState(false);
   const { pathname } = useLocation();
+  const { queue, batch } = useGm();
   useEffect(() => setNavOpen(false), [pathname]);
+
+  // Global "/" shortcut focuses the active page's primary search box.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      if ((e.target as Element | null)?.closest("input, textarea, select, [contenteditable]")) return;
+      const search = document.querySelector<HTMLInputElement>("[data-gm-search]:not(:disabled), [data-page-search]:not(:disabled)");
+      if (!search) return;
+      e.preventDefault();
+      search.focus();
+      search.select();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const mailBadge = queue.length > 0 ? queue.length : batch.attachments.length > 0 ? batch.attachments.length : 0;
+  const isFluid = pathname.startsWith("/players") || pathname.startsWith("/logs") || pathname.startsWith("/items");
 
   return (
     <div className="shell">
@@ -63,26 +96,29 @@ function Shell() {
       </a>
       <aside className={navOpen ? "sidebar is-open" : "sidebar"} id="sidebar">
         <Link to="/" className="brand">
-          <GateMark />
+          <GateMark size={24} />
           <span>AradGate</span>
         </Link>
         <nav aria-label="主导航">
           {NAV.map((group, i) => (
-            <div key={group.title ?? i} className="nav-group">
+            <div key={group.title ?? i} className={group.bottom ? "nav-group is-bottom" : "nav-group"}>
               {group.title && <h2>{group.title}</h2>}
               {group.items.map((item) => {
-                const elsewhere = item.except !== undefined && pathname.startsWith(item.except);
+                const count = item.badgeKey === "mail" ? mailBadge : 0;
                 return (
                   <NavLink
                     key={item.to}
                     to={item.to}
                     end={item.to === "/"}
-                    className={({ isActive }) => (isActive && !elsewhere ? "nav-item active" : "nav-item")}
-                    aria-current={elsewhere ? "false" : "page"}
+                    className={({ isActive }) => (isActive ? "nav-item active" : "nav-item")}
                   >
-                    <Icon name={item.icon} />
+                    <Icon name={item.icon} size={16} />
                     <span>{item.label}</span>
-                    {item.note && <small>{item.note}</small>}
+                    {count > 0 && (
+                      <span className="nav-badge" title="批量邮件队列/草稿">
+                        {count}
+                      </span>
+                    )}
                   </NavLink>
                 );
               })}
@@ -93,7 +129,7 @@ function Shell() {
       {navOpen && <button type="button" className="scrim" aria-label="关闭导航" onClick={() => setNavOpen(false)} />}
       <div className="main-col">
         <TopBar navOpen={navOpen} onToggleNav={() => setNavOpen((o) => !o)} />
-        <main id="main" tabIndex={-1}>
+        <main id="main" tabIndex={-1} className={isFluid ? "is-fluid" : undefined}>
           <Outlet />
         </main>
       </div>
@@ -105,10 +141,20 @@ function TopBar({ navOpen, onToggleNav }: { navOpen: boolean; onToggleNav: () =>
   const { actor, server, logout } = useAuth();
   const notify = useToast();
   const [leaving, setLeaving] = useState(false);
+
   const health = useAsync(async (signal) => {
     await api.getHealth(signal);
     return true;
   }, "", 30_000);
+
+  const online = useAsync(
+    async (signal) => {
+      const res = await gm.listAccounts({ mode: "online", exclude_bots: true, page: 1, page_size: 1 }, signal);
+      return res.total;
+    },
+    "",
+    30_000,
+  );
 
   return (
     <header className="topbar">
@@ -131,8 +177,12 @@ function TopBar({ navOpen, onToggleNav }: { navOpen: boolean; onToggleNav: () =>
           服务正常
         </Pill>
       ) : (
-        <Pill dot>正在检查服务</Pill>
+        <Pill dot>检查中</Pill>
       )}
+      <span className="topbar-sep" aria-hidden="true" />
+      <Link to="/players?mode=online" className="topbar-metric" title="查看当前在线真实玩家">
+        在线 <b>{online.error ? "—" : online.data === undefined ? "…" : online.data}</b>
+      </Link>
       {server?.version && <span className="topbar-version">{server.version}</span>}
       <UploadIndicator />
       <div className="topbar-end">
@@ -152,7 +202,7 @@ function TopBar({ navOpen, onToggleNav }: { navOpen: boolean; onToggleNav: () =>
             }
           }}
         >
-          退出登录
+          退出
         </Button>
       </div>
     </header>
@@ -165,11 +215,13 @@ function UploadIndicator() {
   if (!upload || pathname === "/ops/pvf") return null;
   return (
     <Link to="/ops/pvf" className="topbar-upload">
-      {upload.phase === "failed"
-        ? "PVF 上传失败"
-        : upload.phase === "archiving"
-          ? "PVF 正在归档"
-          : `PVF 上传中 ${Math.floor((upload.loaded / upload.total) * 100)}%`}
+      <Pill tone={upload.phase === "failed" ? "danger" : "info"} dot>
+        {upload.phase === "failed"
+          ? "PVF 上传失败"
+          : upload.phase === "archiving"
+            ? "PVF 正在归档"
+            : `PVF 上传中 ${Math.floor((upload.loaded / upload.total) * 100)}%`}
+      </Pill>
     </Link>
   );
 }

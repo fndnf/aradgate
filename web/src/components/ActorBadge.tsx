@@ -1,12 +1,24 @@
 import type { AuditLog } from "../api/types";
-import { Pill } from "./ui";
+import { Pill, type Tone } from "./ui";
 
 export function ActorBadge({ log }: { log: AuditLog }) {
   const type = log.actor_type.toLowerCase();
-  const kind = type.includes("token") || type.includes("cli") ? "Token" : type === "admin" ? "管理员" : "系统";
+  let kind: string;
+  let tone: Tone = "neutral";
+  if (type.includes("token") || type.includes("cli")) {
+    kind = "Token";
+    tone = "info";
+  } else if (type === "admin") {
+    kind = "管理员";
+  } else if (type === "player" || type === "gateway") {
+    kind = "玩家";
+    tone = "ok";
+  } else {
+    kind = "系统";
+  }
   return (
     <span className="actor">
-      <Pill tone={kind === "Token" ? "info" : "neutral"}>{kind}</Pill>
+      <Pill tone={tone}>{kind}</Pill>
       {log.actor_name}
     </span>
   );

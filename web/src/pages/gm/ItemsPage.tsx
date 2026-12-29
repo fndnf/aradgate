@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import * as gm from "../../api/gm";
 import type { ItemIndexStatus } from "../../api/types";
 import { AsyncBody } from "../../components/gm/controls";
@@ -23,9 +23,8 @@ export function ItemsPage() {
 
   return (
     <>
-      <PageHeader title="物品索引与查找" description="从服务器上的 Script.pvf 读取物品代码，再按代码或名称查找。" />
-      <IndexPanel onIndexed={setIndexVersion} />
-      <Panel title="完美物品查找" flush>
+      <PageHeader title="物品库" description="按名称或代码检索本地 Script.pvf 物品，一键加入单发或批量邮件附件。" />
+      <Panel title="物品检索" flush>
         <ItemSearch
           version={indexVersion}
           renderActions={(item) => (
@@ -34,7 +33,7 @@ export function ItemsPage() {
                 size="sm"
                 onClick={() => {
                   addItem("single", item);
-                  navigate("/gm/mail");
+                  navigate("/mail");
                 }}
               >
                 发送到单发邮件
@@ -45,7 +44,7 @@ export function ItemsPage() {
                 onClick={() => {
                   addItem("batch", item);
                   notify("ok", `${item.name || item.item_id} 已加入批量邮件，共 ${batch.attachments.length + 1} 件附件`, {
-                    to: "/gm/mail?mode=batch",
+                    to: "/mail?mode=batch",
                     label: "去发送",
                   });
                 }}
@@ -56,6 +55,7 @@ export function ItemsPage() {
           )}
         />
       </Panel>
+      <IndexPanel onIndexed={setIndexVersion} />
     </>
   );
 }
@@ -98,7 +98,11 @@ function IndexPanel({ onIndexed }: { onIndexed: (version: string) => void }) {
   return (
     <Panel
       title="本地 PVF 物品代码"
-      description="直接读取游戏服务器上的 Script.pvf，不需要上传。部署新 PVF 后也会自动刷新。"
+      description={
+        <>
+          直接读取游戏服务器上的 Script.pvf，部署新 PVF 后也会自动刷新。也可在 <Link to="/ops/pvf">PVF 发布</Link> 核对哈希同步状态。
+        </>
+      }
       actions={
         <Button variant="primary" icon="refresh" busy={starting || running} onClick={() => void start()}>
           {running ? "正在导入" : "一键导入本地 PVF"}

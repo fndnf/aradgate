@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import * as api from "../api/client";
 import type { AuditLog } from "../api/types";
 import { ActorBadge } from "../components/ActorBadge";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { Modal } from "../components/Modal";
 import { Button, Empty, Fact, LoadError, Loading, PageHeader, Panel, Pill } from "../components/ui";
+import { auditActionLabel, auditModuleLabel, auditTargetLink } from "../lib/audit";
 import { downloadBlob } from "../lib/browser";
 import { errorMessage } from "../lib/errors";
 import { formatTime } from "../lib/format";
@@ -15,14 +17,23 @@ const PAGE_SIZE = 50;
 
 export function AuditPage() {
   const notify = useToast();
-  const [moduleInput, setModuleInput] = useState("");
-  const [keywordInput, setKeywordInput] = useState("");
-  const [filter, setFilter] = useState({ module: "", q: "", page: 1 });
+  const [params, setParams] = useSearchParams();
+  const urlModule = params.get("module") ?? "";
+  const urlQuery = params.get("q") ?? "";
+  const [moduleInput, setModuleInput] = useState(urlModule);
+  const [keywordInput, setKeywordInput] = useState(urlQuery);
+  const [filter, setFilter] = useState({ module: urlModule, q: urlQuery, page: 1 });
   const [selected, setSelected] = useState<AuditLog | null>(null);
   const [clearing, setClearing] = useState(false);
   const [busy, setBusy] = useState<"export" | "import" | null>(null);
-  const [seenModules, setSeenModules] = useState<string[]>([]);
+  const [seenModules, setSeenModules] = useState<string[]>(["ops", "gm", "cdk", "bot", "auth", "audit"]);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setModuleInput(urlModule);
+    setKeywordInput(urlQuery);
+    setFilter((f) => (f.module === urlModule && f.q === urlQuery ? f : { module: urlModule, q: urlQuery, page: 1 }));
+  }, [urlModule, urlQuery]);
 
   const { data, error, loading, reload } = useAsync(
     (signal) => api.listAuditLogs({ ...filter, page_size: PAGE_SIZE }, signal),
@@ -31,11 +42,21 @@ export function AuditPage() {
 
   useEffect(() => {
     const next = { module: moduleInput.trim(), q: keywordInput.trim() };
-    const timer = window.setTimeout(
-      () => setFilter((f) => (f.module === next.module && f.q === next.q ? f : { ...next, page: 1 })),
-      300,
-    );
+    const timer = window.setTimeout(() => {
+      setFilter((f) => (f.module === next.module && f.q === next.q ? f : { ...next, page: 1 }));
+      setParams(
+        (p) => {
+          if (next.module) p.set("module", next.module);
+          else p.delete("module");
+          if (next.q) p.set("q", next.q);
+          else p.delete("q");
+          return p;
+        },
+        { replace: true },
+      );
+    }, 300);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moduleInput, keywordInput]);
 
   useEffect(() => {
@@ -163,31 +184,36 @@ export function AuditPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.items.map((log, i) => (
-                  <tr key={log.id || i}>
-                    <td className="nowrap">{formatTime(log.created_at)}</td>
-                    <td>
-                      <ActorBadge log={log} />
-                    </td>
-                    <td>{log.module}</td>
-                    <td>{log.action}</td>
-                    <td className="cell-target" title={log.target}>
-                      {log.target || "—"}
-                    </td>
-                    <td>
-                      <Pill tone={log.ok ? "ok" : "danger"} dot>
-                        {log.ok ? "成功" : "失败"}
-                      </Pill>
-                    </td>
-                    <td>
-                      <div className="row-actions">
-                        <Button size="sm" variant="ghost" onClick={() => setSelected(log)}>
-                          详情
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                  {data.items.map((log, i) => {
+                  const targetTo = auditTargetLink(log.target);
+                  return (
+                    <tr key={log.id || i}>
+                      <td className="nowrap">{formatTime(log.created_at)}</td>
+                      <td>
+                        <ActorBadge log={log} />
+                      </td>
+                      <td>
+                        <Pill>{auditModuleLabel(log.module)}</Pill>
+                      </td>
+                      <td title={log.action}>{auditActionLabel(log.module, log.action)}</td>
+                      <td className="cell-target" title={log.target}>
+                        {targetTo ? <Link to={targetTo}>{log.target}</Link> : log.target || "—"}
+                      </td>
+                      <td>
+                        <Pill tone={log.ok ? "ok" : "danger"} dot>
+                          {log.ok ? "成功" : "失败"}
+                        </Pill>
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                          <Button size="sm" variant="ghost" onClick={() => setSelected(log)}>
+                            详情
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -214,8 +240,13 @@ export function AuditPage() {
               <Fact label="操作人">
                 <ActorBadge log={selected} />
               </Fact>
-              <Fact label="模块">{selected.module || "—"}</Fact>
-              <Fact label="操作">{selected.action || "—"}</Fact>
+              <Fact label="模块">
+                {auditModuleLabel(selected.module)} <code className="dim">{selected.module || "—"}</code>
+              </Fact>
+              <Fact label="操作">
+                {auditActionLabel(selected.module, selected.action)}{" "}
+                <code className="dim">{selected.action || "—"}</code>
+              </Fact>
               <Fact label="目标">{selected.target || "—"}</Fact>
               <Fact label="结果">{selected.error || selected.result || (selected.ok ? "成功" : "失败")}</Fact>
             </dl>

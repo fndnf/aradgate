@@ -108,7 +108,8 @@ kbd {
 }
 tr.is-selected,
 tbody tr.is-selected:hover {
-  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  background: rgb(255 255 255 / 0.055);
+  box-shadow: inset 2px 0 0 var(--gold);
 }
 .row-pick {
   display: flex;
@@ -320,23 +321,26 @@ tbody tr.is-selected:hover {
 .log-tools input.item-query {
   width: 280px;
 }
+.rarity-0 {
+  color: var(--rarity-0);
+}
 .rarity-1 {
-  color: #7ccfee;
+  color: var(--rarity-1);
 }
 .rarity-2 {
-  color: #b99bff;
+  color: var(--rarity-2);
 }
 .rarity-3 {
-  color: #ff86dc;
+  color: var(--rarity-3);
 }
 .rarity-4 {
-  color: var(--gold);
+  color: var(--rarity-4);
 }
 .rarity-5 {
-  color: var(--danger);
+  color: var(--rarity-5);
 }
 .rarity-6 {
-  color: var(--warn);
+  color: var(--rarity-6);
 }
 
 .cell-batch {

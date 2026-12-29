@@ -41,6 +41,7 @@ func newGMEnv(t *testing.T) *gmEnv {
 	}
 	e.server.gm.Close()
 	e.server.gm = gm.NewService(mysql.New(db), e.server.store, e.server.items)
+	e.server.gm.SetOnlineRewardHook(e.server.recordOnlineRewardRun())
 	e.setup()
 	e.indexItems()
 	t.Cleanup(func() {
@@ -170,7 +171,7 @@ func TestGMScopesAndDatabaseDown(t *testing.T) {
 	e := newEnv(t, nil)
 	e.setup()
 	read, _ := e.token("gm:read")
-	for _, p := range []string{"POST /mail/send", "POST /items/index", "PUT /cera/ratio", "DELETE /events/1", "PUT /characters/1/bag/equip"} {
+	for _, p := range []string{"POST /mail/send", "POST /items/index", "PUT /cera/ratio", "PUT /cera/online-reward", "POST /cera/online-reward/run", "DELETE /events/1", "PUT /characters/1/bag/equip"} {
 		method, path, _ := strings.Cut(p, " ")
 		e.call(anon, method, "/api/v1/gm"+path, `{}`, 403, "Authorization", "Bearer "+read)
 	}
@@ -431,6 +432,53 @@ func TestCeraEndpoints(t *testing.T) {
 	e.exec("UPDATE cera_point = VALUES(cera_point)", "18000001", 0)
 	e.check(e.api("POST", "/cera/init", m{"uid": testUID}, 200), "0", "cera")
 	e.audited("cera.init", "success")
+}
+
+func TestOnlineRewardEndpoints(t *testing.T) {
+	e := newGMEnv(t)
+	read, _ := e.token("gm:read")
+
+	st := e.call(anon, "GET", "/api/v1/gm/cera/online-reward", nil, 200, "Authorization", "Bearer "+read)
+	e.check(st, "false", "running")
+	e.check(st, "10", "config", "interval_minutes")
+	e.check(st, "true", "config", "exclude_bots")
+
+	e.api("PUT", "/cera/online-reward", m{"enabled": true}, 400)
+	e.api("PUT", "/cera/online-reward", m{"interval_minutes": 0}, 400)
+	e.api("POST", "/cera/online-reward/run", nil, 400)
+
+	updated := e.api("PUT", "/cera/online-reward", m{
+		"enabled":          false,
+		"interval_minutes": 15,
+		"cera":             120,
+		"cera_point":       30,
+		"exclude_bots":     true,
+	}, 200)
+	e.check(updated, "true", "ok")
+	e.check(updated, "false", "running")
+	e.check(updated, "15", "config", "interval_minutes")
+	e.check(updated, "120", "config", "cera")
+	e.audited("cera.online-reward.config", "success")
+
+	e.query("SELECT DISTINCT l.m_id FROM taiwan_login.login_account_3 l").WillReturnRows(rows(1, testUID))
+	dry := e.api("POST", "/cera/online-reward/run", m{"dry_run": true}, 200)
+	e.check(dry, "true", "dry_run")
+	e.check(dry, "1", "affected_count")
+
+	e.query("SELECT DISTINCT l.m_id FROM taiwan_login.login_account_3 l").WillReturnRows(rows(1, testUID))
+	e.exec("INSERT INTO taiwan_billing.cash_cera", "18000001", int64(120), int64(999999999), int64(999999999), int64(999999999), int64(999999999))
+	e.exec("INSERT INTO taiwan_billing.cash_cera_point", "18000001", int64(30), int64(999999999), int64(999999999), int64(999999999), int64(999999999))
+	run := e.api("POST", "/cera/online-reward/run", nil, 200)
+	e.check(run, "true", "ok")
+	e.check(run, "1", "awarded")
+	e.check(run, "0", "failed")
+	e.audited("cera.online-reward.run", "success")
+
+	after := e.api("GET", "/cera/online-reward", nil, 200)
+	e.check(after, "1", "total_runs")
+	e.check(after, "1", "total_awards")
+	e.check(after, "120", "total_cera")
+	e.check(after, "30", "total_cera_point")
 }
 
 func TestMailSendUndoesPartialDelivery(t *testing.T) {

@@ -30,7 +30,8 @@
         <a href="#pvfforge"><span class="ch-code mono">CH.01</span> PvfForge</a>
         <a href="#aradgate"><span class="ch-code mono">CH.02</span> AradGate</a>
         <a href="#ai"><span class="ch-code mono">CH.03</span> AI 秘法</a>
-        <a href="#quickstart"><span class="ch-code mono">CH.04</span> 启程任务</a>
+        <a href="#showcase"><span class="ch-code mono">实战</span> 战报</a>
+        <a href="#quickstart"><span class="ch-code mono">CH.04</span> 启程</a>
       </nav>
 
       <div class="hud-actions">
@@ -47,6 +48,7 @@
       <a href="#pvfforge">CH.01 · PvfForge 锻造工坊</a>
       <a href="#aradgate">CH.02 · AradGate 阿拉德之门</a>
       <a href="#ai">CH.03 · AI Agent 协同</a>
+      <a href="#showcase">实战战报 · 1,437 文件实机案例</a>
       <a href="#quickstart">CH.04 · 启程主线任务</a>
       <div class="mobile-drawer-links">
         <a class="dnf-btn dnf-btn-bronze" href="https://github.com/fndnf/pvfforge" target="_blank" rel="noopener noreferrer">PvfForge</a>
@@ -222,10 +224,10 @@
 
             <ul class="tt-stats">
               <li>无损重打包吞吐量 <strong>+422,000 文件/秒级</strong></li>
-              <li>内置清洗技术知识库 <strong>+3,979 篇</strong></li>
-              <li>内置 Nut 引擎 API 声明 <strong>+766 条</strong></li>
-              <li>本地 Streamable HTTP MCP 实时联动 <strong>+100%</strong></li>
-              <li>零依赖解码 NPK/IMG (v1~v6/DDS) 与 ANI 动画</li>
+              <li>内置清洗技术知识库 <strong>+3,979 篇</strong> / Nut API <strong>+766 条</strong></li>
+              <li>本地 Streamable HTTP MCP 实时联动 <strong>+33 工具</strong></li>
+              <li>便携 <code>.pvfpkg.zip</code> 素材包 &amp; 去中心化商店 + 智能改 ID</li>
+              <li>内置直连 AradGate：拉取线上档 / 一键重打包推送部署</li>
             </ul>
 
             <div class="tt-divider"></div>
@@ -293,11 +295,11 @@
           <ul class="set-bonus-list">
             <li>
               <span class="set-tier mono">[2] 套装效果</span>
-              <span><strong>新一代 AI Agent 协同能力</strong>：上游 PvfForge MCP 实时协同改包，下游 AradGate CLI + Skill 经 <code>--dry-run</code> 预演门禁原子部署与发奖。</span>
+              <span><strong>原生直连与 AI 全链路贯通</strong>：PvfForge 桌面端直接设备码授权登录 AradGate，经 MCP 协同改包、<code>pvf_validate</code> 校验后一键重打包推送、重建 GM 索引并重启频道。</span>
             </li>
             <li>
               <span class="set-tier mono">[2] 套装效果</span>
-              <span><strong>全链路安全护栏</strong>：原包只读暂存、编码防乱码拦截、现网版本归档秒级回滚、三级在线写库保护与全量审计。</span>
+              <span><strong>全链路安全护栏</strong>：原包只读暂存、编码防乱码拦截、<code>.pvfpkg.zip</code> 事务回滚、现网版本秒级回滚与三级在线写库保护。</span>
             </li>
           </ul>
         </div>
@@ -399,8 +401,8 @@
             <p>挂载只读参考 PVF，执行语义 Diff 与带依赖解析的一键搬运；覆盖装备、NPC、商店、掉落、任务、2D 地图与技能树。</p>
           </div>
           <div class="spec-tile">
-            <h4 class="r-set">PVF &amp; 贴图瘦身</h4>
-            <p>分级扫描孤儿文件、僵尸 <code>.lst</code> 与客户端冗余贴图，先出报告勾选确认后再原子清理或安全导出增量补丁。</p>
+            <h4 class="r-set">.pvfpkg.zip &amp; 素材商店</h4>
+            <p>开放模组包格式支持冲突自动重映射 ID 与跨引用改写，接入静态 <code>index.json</code> 去中心化商店，支持散装野包 AI 识别转换与一键直推 AradGate。</p>
           </div>
         </div>
       </div>
@@ -668,6 +670,155 @@ aradgate pvf deploy ./Script.pvf --restart --yes --json</code></pre>
 
     <div class="dnf-divider" aria-hidden="true"><span>◆</span></div>
 
+    <!-- REAL-WORLD SHOWCASE: End-to-End Raid Clear Report -->
+    <section class="section" id="showcase">
+      <div class="container">
+        <div class="chapter-head">
+          <div>
+            <span class="dnf-kicker mono">[ 实战战报 · END-TO-END SHOWCASE ]</span>
+            <h2 class="serif">一次对话，安全改档 1,437 个文件并实机上线</h2>
+          </div>
+          <div class="chapter-actions">
+            <a class="gold-link" href="https://github.com/fndnf/pvfforge/blob/docs/showcase-70cap/docs/showcase-70cap-rebalance.md" target="_blank" rel="noopener noreferrer">阅读完整战报 →</a>
+            <a class="muted-link" href="https://github.com/fndnf/pvfforge/blob/docs/showcase-70cap/docs/showcase-70cap-transcript.md" target="_blank" rel="noopener noreferrer">脱敏对话实录</a>
+          </div>
+        </div>
+
+        <p class="showcase-lead">
+          真实端到端改档会话记录：通过 <strong>T3 Code + PvfForge HTTP MCP</strong> 用自然语言下达需求，AI 在隔离暂存区执行 <strong>20 笔可回滚原子操作</strong>，经 <code>pvf_validate</code> 零报错门禁后，在 <strong>PvfForge 桌面端一键重打包推送 AradGate</strong> 自动备份、重建 GM 索引并重启频道，进游戏逐项实机验收。
+        </p>
+
+        <!-- Raid Clear Summary Metrics -->
+        <div class="raid-summary">
+          <div class="raid-metric">
+            <strong class="serif r-epic">20 笔</strong>
+            <span>可回滚原子操作（<code>op-000001</code> ~ <code>op-000020</code>）</span>
+          </div>
+          <div class="raid-metric">
+            <strong class="serif r-unique">1,437 个</strong>
+            <span>暂存区修改文件（原 <code>Script.pvf</code> 全程只读）</span>
+          </div>
+          <div class="raid-metric">
+            <strong class="serif r-set">0 Errors</strong>
+            <span><code>pvf_validate</code> 全量语法 / 结构 / 编码门禁</span>
+          </div>
+          <div class="raid-metric">
+            <strong class="serif r-blue">1 键直推</strong>
+            <span>PvfForge 推送 AradGate 自动部署并重启频道</span>
+          </div>
+        </div>
+
+        <!-- Interactive 5-Scene Real In-Game Proof Stage -->
+        <div class="showcase-split">
+          <div class="showcase-nav" role="tablist" aria-label="实战案例实机场景切换">
+            <button class="showcase-scene is-active" type="button" role="tab" aria-selected="true" data-sc="0">
+              <span class="rarity-pill rp-epic mono">场景 01</span>
+              <div>
+                <strong>80 级装备降 75 级 + 补录辞典</strong>
+                <p>478 件装备降级对齐掉落池，365 件正式粉/史诗精准补录辞典。</p>
+              </div>
+            </button>
+
+            <button class="showcase-scene" type="button" role="tab" aria-selected="false" data-sc="1">
+              <span class="rarity-pill rp-rare mono">场景 02</span>
+              <div>
+                <strong>掉落重构与全服假紫清退</strong>
+                <p>790 件假紫归零隐身，启用 144 件旧史诗，实机翻牌双真紫。</p>
+              </div>
+            </button>
+
+            <button class="showcase-scene" type="button" role="tab" aria-selected="false" data-sc="2">
+              <span class="rarity-pill rp-unique mono">场景 03</span>
+              <div>
+                <strong>商城精简 1,866 个非稀有礼盒</strong>
+                <p>逐类校验品级，仅留 189 个各职业天空套 + 2 个功能盒。</p>
+              </div>
+            </button>
+
+            <button class="showcase-scene" type="button" role="tab" aria-selected="false" data-sc="3">
+              <span class="rarity-pill rp-set mono">场景 04</span>
+              <div>
+                <strong>上架 7/15/30 天契约 + HOT 标</strong>
+                <p>局部修补 <code>[premium]</code> 定价 100/200/300 点券，保留防大退锚点。</p>
+              </div>
+            </button>
+
+            <button class="showcase-scene" type="button" role="tab" aria-selected="false" data-sc="4">
+              <span class="rarity-pill rp-danger mono">彩蛋 05</span>
+              <div>
+                <strong>实机排错揪出引擎硬编码</strong>
+                <p>反汇编 <code>df_game_r</code> 锁定 Lv≤9 紫装降白逻辑，避免盲改 PVF。</p>
+              </div>
+            </button>
+          </div>
+
+          <div class="showcase-stage">
+            <div class="dnf-window">
+              <span class="rivet r-tl" aria-hidden="true"></span>
+              <span class="rivet r-tr" aria-hidden="true"></span>
+              <span class="rivet r-bl" aria-hidden="true"></span>
+              <span class="rivet r-br" aria-hidden="true"></span>
+
+              <div class="dnf-window-bar">
+                <span class="win-title mono" id="scBarTitle">实机验收 · 装备辞典 Lv75 史诗与霸王契约生效</span>
+                <button class="zoom-btn mono" id="scZoomBtn" type="button">高清检阅 ⤢</button>
+              </div>
+
+              <div class="showcase-viewport">
+                <img
+                  id="scImage"
+                  src="./assets/showcase/03-dictionary-lv75-epic.jpg"
+                  alt="实机验收：装备辞典 Lv75 史诗收录与霸王契约等级减 5 生效"
+                />
+              </div>
+
+              <div class="showcase-brief">
+                <div class="sc-prompt">
+                  <span class="sc-label mono">USER PROMPT</span>
+                  <p id="scPrompt">「把 75 级以上的装备等级全部调整到 75 级，掉落等级对齐到 70 级，并把这批 70 以上的收录进装备词典。」</p>
+                </div>
+                <div class="sc-result">
+                  <span class="sc-label mono">AGENT EXECUTION · REAL RESULT</span>
+                  <p id="scResult">执行 <code>op-000010</code> / <code>op-000014~18</code>：批量将 478 件 80 级装备调整为 Lv.75，自动剔除 23 件官方未完工占位装，将 365 件正式装备（186 粉 + 179 史诗）精确补录进辞典；实机开启霸王契约直接显示 <strong>等級 70 以上可以使用 (75-5)</strong>。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Full 14-Round Sanitized Transcript (Left-Right Chat Bubbles) -->
+        <div class="dnf-window chat-replay" id="transcript">
+          <span class="rivet r-tl" aria-hidden="true"></span>
+          <span class="rivet r-tr" aria-hidden="true"></span>
+          <span class="rivet r-bl" aria-hidden="true"></span>
+          <span class="rivet r-br" aria-hidden="true"></span>
+
+          <div class="chat-replay-bar">
+            <div class="win-title mono">
+              <span class="epic-gem" aria-hidden="true">◆</span>
+              <span>完整脱敏对话实录 · ROUND 1 – 14</span>
+            </div>
+            <div class="chat-filters" role="tablist" aria-label="按阶段筛选对话">
+              <button class="chat-filter is-active" type="button" role="tab" aria-selected="true" data-chat-filter="all">全部 14 轮</button>
+              <button class="chat-filter" type="button" role="tab" aria-selected="false" data-chat-filter="drop">掉落与假紫</button>
+              <button class="chat-filter" type="button" role="tab" aria-selected="false" data-chat-filter="dict">辞典与商城</button>
+              <button class="chat-filter" type="button" role="tab" aria-selected="false" data-chat-filter="deploy">上线与排错</button>
+            </div>
+            <button class="zoom-btn mono" id="chatExpandBtn" type="button">展开全部 ↕</button>
+          </div>
+
+          <div class="chat-stream" id="chatStream" aria-live="polite"></div>
+
+          <div class="chat-replay-foot">
+            <span class="mono">T3 Code + PvfForge HTTP MCP (33 tools) → AradGate · 已脱敏</span>
+            <a class="gold-link" href="https://github.com/fndnf/pvfforge/blob/docs/showcase-70cap/docs/showcase-70cap-transcript.md" target="_blank" rel="noopener noreferrer">在 GitHub 查看完整 Markdown 原文 ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="dnf-divider" aria-hidden="true"><span>◆</span></div>
+
     <!-- CH.04: Quick Start styled like a DNF Quest Log -->
     <section class="section" id="quickstart">
       <div class="container">
@@ -807,8 +958,9 @@ docker compose -f docker/docker-compose.yml \
             <h4>PvfForge</h4>
             <a href="https://github.com/fndnf/pvfforge" target="_blank" rel="noopener noreferrer">仓库主页</a>
             <a href="https://github.com/fndnf/pvfforge/releases" target="_blank" rel="noopener noreferrer">发布下载</a>
+            <a href="https://github.com/fndnf/pvfforge/blob/docs/showcase-70cap/docs/showcase-70cap-rebalance.md" target="_blank" rel="noopener noreferrer">实战改档战报</a>
+            <a href="https://github.com/fndnf/pvfforge/blob/main/docs/pvfpkg.md" target="_blank" rel="noopener noreferrer">.pvfpkg.zip 规范</a>
             <a href="https://github.com/fndnf/pvfforge/blob/main/docs/api.md" target="_blank" rel="noopener noreferrer">HTTP API</a>
-            <a href="https://github.com/fndnf/pvfforge/blob/main/docs/kb.md" target="_blank" rel="noopener noreferrer">知识库源码</a>
           </div>
           <div>
             <h4>AradGate</h4>

@@ -12,7 +12,8 @@ landing/
 ├── favicon.svg         # 矢量站点图标
 └── assets/
     ├── hero-epic-gate.jpg  # 原创暗金深渊拱门与史诗光柱主视觉背景
-    └── pvfforge/           # PvfForge 真实桌面端高清截图（5 张）
+    ├── pvfforge/           # PvfForge 真实桌面端高清截图（5 张）
+    └── showcase/           # 端到端 AI 改档实战实机验收截图（5 张）
 ```
 
 ## 本地预览

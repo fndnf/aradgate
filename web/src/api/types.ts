@@ -345,6 +345,32 @@ export interface CeraBalance {
   cera?: number;
   cera_point?: number;
 }
+export interface OnlineRewardConfig {
+  enabled: boolean;
+  interval_minutes: number;
+  cera: number;
+  cera_point: number;
+  exclude_bots: boolean;
+}
+export interface OnlineRewardRun {
+  ran_at?: Timestamp;
+  online_accounts: number;
+  awarded: number;
+  failed: number;
+  cera: number;
+  cera_point: number;
+  error?: string;
+}
+export interface OnlineRewardStatus {
+  config: OnlineRewardConfig;
+  running: boolean;
+  next_run_at?: Timestamp;
+  last_run?: OnlineRewardRun | null;
+  total_runs: number;
+  total_awards: number;
+  total_cera: number;
+  total_cera_point: number;
+}
 
 export type AttachmentKind = "basic" | "avatar" | "creature" | "creature_equip" | "gold_only";
 export interface MailAttachment {

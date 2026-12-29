@@ -981,3 +981,39 @@ func TestPVFDownload(t *testing.T) {
 		t.Errorf("left behind: %q", left)
 	}
 }
+
+func TestCeraOnlineRewardCLI(t *testing.T) {
+	m := newMock(t, map[string]http.HandlerFunc{
+		"GET /api/v1/gm/cera/online-reward": reply(200, `{"config":{"enabled":false,"interval_minutes":10,"cera":0,"cera_point":0,"exclude_bots":true},"running":false,"total_runs":0,"total_awards":0,"total_cera":0,"total_cera_point":0}`),
+		"PUT /api/v1/gm/cera/online-reward": reply(200, `{"ok":true,"config":{"enabled":true,"interval_minutes":15,"cera":100,"cera_point":20,"exclude_bots":true},"running":true}`),
+		"POST /api/v1/gm/cera/online-reward/run": func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["dry_run"] == true {
+				reply(200, `{"dry_run":true,"action":"cera.online-reward.run","affected_count":2,"warnings":[]}`)(w, r)
+				return
+			}
+			reply(200, `{"ok":true,"online_accounts":2,"awarded":2,"failed":0,"cera":100,"cera_point":20}`)(w, r)
+		},
+	})
+	h := against(t, m.URL)
+
+	h.run(ExitOK, "cera", "online-reward", "get", "--json")
+	if r := m.last(t); r.method != "GET" || r.path != "/api/v1/gm/cera/online-reward" {
+		t.Fatalf("unexpected get: %+v", r)
+	}
+
+	h.run(ExitUsage, "cera", "online-reward", "set")
+	h.run(ExitUsage, "cera", "online-reward", "set", "--enable", "--disable")
+	h.run(ExitOK, "cera", "online-reward", "set", "--enable", "--interval", "15", "--cera", "100", "--point", "20", "--json")
+	if r := m.last(t); r.method != "PUT" || r.body["enabled"] != true || r.body["interval_minutes"] != float64(15) || r.body["cera"] != float64(100) || r.body["cera_point"] != float64(20) {
+		t.Fatalf("unexpected set: %+v", r)
+	}
+
+	h.run(ExitNeedsConfirm, "cera", "online-reward", "run")
+	h.run(ExitOK, "cera", "online-reward", "run", "--dry-run", "--json")
+	h.run(ExitOK, "cera", "online-reward", "run", "--yes", "--json")
+	if r := m.last(t); r.method != "POST" || r.path != "/api/v1/gm/cera/online-reward/run" {
+		t.Fatalf("unexpected run: %+v", r)
+	}
+}

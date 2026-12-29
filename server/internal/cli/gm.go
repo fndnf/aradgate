@@ -308,6 +308,73 @@ func ceraCommands() *command {
 					return json.RawMessage(raw), err == nil, err
 				}})
 		})),
+		group("online-reward", "periodic cera grants for online characters",
+			leaf("get", "", "show the configuration and runtime status", plain(func(c *call) error {
+				return c.show(gm+"/cera/online-reward", nil)
+			})),
+			leaf("set", "", "update the schedule and reward amounts", func(fs *flag.FlagSet) runFunc {
+				enable := fs.Bool("enable", false, "enable automatic online grants")
+				disable := fs.Bool("disable", false, "disable automatic online grants")
+				interval := fs.Int("interval", 0, "grant interval in `minutes` (1-1440)")
+				cera := fs.Int("cera", 0, "cera granted per interval")
+				point := fs.Int("point", 0, "cera points granted per interval")
+				excludeBots := fs.Bool("exclude-bots", false, "exclude registered bot accounts")
+				includeBots := fs.Bool("include-bots", false, "include registered bot accounts")
+				return func(c *call) error {
+					if *enable && *disable {
+						return usagef("give either --enable or --disable")
+					}
+					if *excludeBots && *includeBots {
+						return usagef("give either --exclude-bots or --include-bots")
+					}
+					body := map[string]any{}
+					if *enable {
+						body["enabled"] = true
+					}
+					if *disable {
+						body["enabled"] = false
+					}
+					if c.isSet("interval") {
+						if err := atLeast(1, map[string]int{"interval": *interval}); err != nil {
+							return err
+						}
+						body["interval_minutes"] = *interval
+					}
+					if c.isSet("cera") {
+						if err := atLeast(0, map[string]int{"cera": *cera}); err != nil {
+							return err
+						}
+						body["cera"] = *cera
+					}
+					if c.isSet("point") {
+						if err := atLeast(0, map[string]int{"point": *point}); err != nil {
+							return err
+						}
+						body["cera_point"] = *point
+					}
+					if *excludeBots {
+						body["exclude_bots"] = true
+					}
+					if *includeBots {
+						body["exclude_bots"] = false
+					}
+					if len(body) == 0 {
+						return usagef("give at least one setting to change")
+					}
+					return c.apply(write{
+						action: "cera.online-reward.config", method: http.MethodPut,
+						path: gm + "/cera/online-reward", body: body,
+						current: c.currentState(gm + "/cera/online-reward"),
+					})
+				}
+			}),
+			leaf("run", "", "grant one round to currently online characters now", plain(func(c *call) error {
+				return c.apply(write{
+					action: "cera.online-reward.run", path: gm + "/cera/online-reward/run",
+					body: map[string]any{}, confirm: true, serverDryRun: true,
+				})
+			})),
+		),
 	)
 }
 

@@ -171,11 +171,15 @@ type Service struct {
 	binsDir   string
 	publicURL string
 	publicPEM func() string
+
+	backgrounds *BackgroundStore
 }
 
-func NewService(store *sqlite.Store, binsDir, publicURL string, publicPEM func() string) *Service {
-	return &Service{store: store, binsDir: binsDir, publicURL: publicURL, publicPEM: publicPEM}
+func NewService(store *sqlite.Store, backgrounds *BackgroundStore, binsDir, publicURL string, publicPEM func() string) *Service {
+	return &Service{store: store, backgrounds: backgrounds, binsDir: binsDir, publicURL: publicURL, publicPEM: publicPEM}
 }
+
+func (s *Service) Backgrounds() *BackgroundStore { return s.backgrounds }
 
 func (s *Service) Config(ctx context.Context) (Config, error) {
 	c := defaultConfig(s.publicURL)
@@ -311,6 +315,10 @@ func (s *Service) collect(pkg *Package, c Config, arch string) error {
 		return err
 	}
 	pkg.entries = append(pkg.entries, zipEntry{name: clientDir + "launcher.json", data: append(launcherJSON, '\n')})
+
+	if b := s.backgrounds.Get(); b.SHA256 != "" {
+		pkg.entries = append(pkg.entries, zipEntry{name: clientDir + "background.img", data: b.Data})
+	}
 
 	dllRequired := c.PVFProtection == PVFEncrypt || c.GameHost != ""
 	if c.IncludeAssist || dllRequired {

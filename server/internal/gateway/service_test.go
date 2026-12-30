@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"regexp"
+	"strconv"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -73,7 +74,7 @@ func TestRegisterFillsAllNineTables(t *testing.T) {
 				"taiwan_billing.cash_cera", "taiwan_billing.cash_cera_point"} {
 				e := mock.ExpectExec(q("INSERT INTO " + table + " ("))
 				if table == "d_taiwan.member_info" {
-					e.WithArgs(tc.want, "player1")
+					e.WithArgs(tc.want, strconv.FormatInt(tc.want, 10))
 				} else {
 					e.WithArgs(tc.want)
 				}

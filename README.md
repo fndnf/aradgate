@@ -29,6 +29,16 @@
       <sub><b>玩家礼包兑换页（/redeem）</b> · 支持 URL 预填兑换码与奖励明细反馈</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./landing/assets/aradgate/05-launcher.jpg" alt="Windows 登录器主界面" /><br />
+      <sub><b>原生 Windows 登录器</b> · 登录、公告、热更新、CDK 与内辅设置，单文件不加壳</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./landing/assets/aradgate/06-launcher-background.png" alt="在网页上更换登录器背景" /><br />
+      <sub><b>自定义登录器背景</b> · 网页上裁剪预览，已分发的登录器自动换图</sub>
+    </td>
+  </tr>
 </table>
 
 ---
@@ -40,7 +50,7 @@
   - 账号密码 + RFC 6238 TOTP（2FA）强鉴权，支持宿主机紧急重置 `reset-totp`；
   - `Script.pvf` 流式上传、版本归档、原子部署、一键回滚与实时 Docker 频道重启/SSE 日志流（同时兼容「同容器 DB」与「外部独立 DB」双拓扑）；
   - **可选三档客户端 PVF 保护**：默认不加密（`none`），按需开启启动完整性校验（`verify`）或透明 ChaCha20 流式加密（`encrypt`，服务端始终保留明文，客户端登录时内存下发密钥由开源 `ijl15.dll` 无感解密）；
-  - **纯净登录器一键打包（免改 `hosts`）**：镜像内置交叉编译的 Windows x64 / ARM64 原生登录器，默认不暴露 `publickey.pem`（登录时静默拉取并隐藏）、配置与内辅收口至 `aradgate/` 子目录、自动无损备份原版 `ijl15.dll` 为 `ijl15_orig.dll`；配置 `game_host` 后可在进程内透明重定向 `start.dnf.tw` 到自定义域名/IP，玩家无需手动修改系统 `hosts`；
+  - **纯净登录器一键打包（免改 `hosts`）**：镜像内置交叉编译的 Windows x64 / ARM64 原生登录器，默认不暴露 `publickey.pem`（登录时静默拉取并隐藏）、配置与内辅收口至 `aradgate/` 子目录、自动无损备份原版 `ijl15.dll` 为 `ijl15_orig.dll`；配置 `game_host` 后可在进程内透明重定向 `start.dnf.tw` 到自定义域名/IP，玩家无需手动修改系统 `hosts`；登录器背景图可在网页上随时更换，已分发的登录器下次打开时自动生效；
   - **开箱即用 Caddy 自动 HTTPS**：提供 [docker/docker-compose.caddy.yml](./docker/docker-compose.caddy.yml) 与 [docker/Caddyfile](./docker/Caddyfile)，填上域名即可自动签发证书并安全反代 Web、SSE 日志流与大文件 PVF 上传；另提供可选的第三方 `1995chen/dnf` 对接示例 [docker/examples/docker-compose.1995chen.yml](./docker/examples/docker-compose.1995chen.yml)（默认自动禁用其内置网关，由 AradGate 完整替代）；
   - 可选非阻塞热更新（默认关闭，秒进登录界面）。
 - **完整 Web GM 后台 + CDK 礼包系统**：
@@ -75,6 +85,7 @@ GAME_DATA_DIR=/path/to/game/data docker compose -f docker/docker-compose.yml up 
 ## 文档索引
 
 - 部署与使用指南：[docs/deployment.md](./docs/deployment.md)
+- 游戏客户端兼容性：[docs/client-compatibility.md](./docs/client-compatibility.md)
 - 系统技术架构：[docs/architecture.md](./docs/architecture.md)
 - OpenAPI 3.1 接口契约：[docs/openapi.yaml](./docs/openapi.yaml)
 - AI Agent Skill：[skills/aradgate/SKILL.md](./skills/aradgate/SKILL.md)

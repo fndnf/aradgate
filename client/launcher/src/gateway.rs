@@ -243,6 +243,7 @@ pub struct GatewayConfig {
     pub cdk_enabled: bool,
     #[serde(deserialize_with = "null_as_default")]
     pub game_host: String,
+    pub background_sha256: Option<String>,
 }
 
 impl GatewayConfig {
@@ -479,6 +480,15 @@ impl GatewayClient {
             .ok()
             .filter(|pem| is_public_key_pem(pem))
             .ok_or_else(|| GatewayError::InvalidResponse("publickey.pem".into()))
+    }
+
+    pub fn background(&self, sha256: &str) -> Result<Vec<u8>, GatewayError> {
+        let data = self.get("/api/v1/gateway/background")?;
+        if sha256_hex(&data).eq_ignore_ascii_case(sha256) {
+            Ok(data)
+        } else {
+            Err(GatewayError::Integrity("background".into()))
+        }
     }
 
     pub fn login(&self, username: &str, password: &str) -> Result<Login, GatewayError> {

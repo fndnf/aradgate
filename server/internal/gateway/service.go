@@ -11,6 +11,7 @@ import (
 	"log"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,6 +65,8 @@ func CheckNewPassword(password string) error {
 	return nil
 }
 
+// The game server looks an account up by member_info.user_id, which must hold the UID as
+// text: with anything else, such as the account name, it disconnects the player at login.
 var accountTables = []struct{ insert, table, key string }{
 	{"INSERT INTO d_taiwan.limit_create_character (m_id, count) VALUES (?, 0)", "d_taiwan.limit_create_character", "m_id"},
 	{"INSERT INTO d_taiwan.member_info (m_id, user_id) VALUES (?, ?)", "d_taiwan.member_info", "m_id"},
@@ -163,7 +166,7 @@ func (s *Service) register(ctx context.Context, username, password, qq string) (
 	for _, t := range accountTables {
 		args := []any{uid}
 		if strings.Count(t.insert, "?") == 2 {
-			args = append(args, username)
+			args = append(args, strconv.FormatInt(uid, 10))
 		}
 		if _, err := tx.ExecContext(ctx, t.insert, args...); err != nil {
 			return uid, fmt.Errorf("initialize %s: %w", t.table, err)

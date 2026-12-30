@@ -63,6 +63,7 @@ pub enum Look {
     Minimize,
     Close,
     Status,
+    RailNote,
     Note,
     Warning,
     Error,
@@ -71,7 +72,7 @@ pub enum Look {
 
 impl Look {
     pub fn of(hwnd: HWND) -> Self {
-        const ALL: [Look; 19] = [
+        const ALL: [Look; 20] = [
             Look::Label,
             Look::Field,
             Look::FieldBad,
@@ -87,6 +88,7 @@ impl Look {
             Look::Minimize,
             Look::Close,
             Look::Status,
+            Look::RailNote,
             Look::Note,
             Look::Warning,
             Look::Error,
@@ -414,6 +416,11 @@ impl Skin {
             fill(hdc, rect, WELL);
             let flags = DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
             return draw_text(hdc, self.small, TEXT_SOFT, &mut { rect }, text, flags);
+        }
+        if look == Look::RailNote {
+            fill(hdc, rect, WELL);
+            let flags = DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
+            return draw_text(hdc, self.small, TEXT_DIM, &mut { rect }, text, flags);
         }
         let (back, color) = match look {
             Look::Error => (0x2A171B, 0xF2A0A2),

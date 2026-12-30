@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +23,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use crate::assist_ini::{key_name, selectable_keys, AssistConfig, Hotkey, Switch, ASSIST_FILE};
 use crate::background;
 use crate::config::{data_dir, LauncherConfig, LauncherState, STATE_FILE};
+use crate::game_client::Compatibility;
 use crate::gateway::{
     BaseUrl, GatewayClient, GatewayConfig, GatewayError, PlayerCharacter, RedeemResult,
     UpdatePhase, UpdateProgress,
@@ -99,6 +100,7 @@ struct LoginFailure {
 enum Event {
     Config(Result<GatewayConfig, GatewayError>),
     Background(background::Change),
+    GameClient(Option<Compatibility>),
     Login(Result<(), LoginFailure>),
     UpdateProgress(u32, UpdateProgress),
     UpdateDone(u32, Result<Option<usize>, GatewayError>),
@@ -727,6 +729,7 @@ const ID_CANCEL_UPDATE: u16 = 114;
 const ID_BACK: u16 = 115;
 const ID_USERNAME_LABEL: u16 = 116;
 const ID_PASSWORD_LABEL: u16 = 117;
+const ID_GAME_CLIENT: u16 = 118;
 
 const ID_ACCOUNT: u16 = 200;
 const ID_OLD_PASSWORD: u16 = 201;
@@ -743,6 +746,10 @@ const PANE_LEFT: i32 = skin::STAGE.0 + 28;
 const PANE_WIDTH: i32 = WIDTH - 28 - PANE_LEFT;
 const TOOLS_TOP: i32 = 434;
 const NEWS: Bounds = (20, 346, 472, 122);
+const STATUS: Bounds = (36, RAIL_TOP + 6, 400, 24);
+/// While updating, the status also takes the place of the note about the game client.
+const STATUS_UPDATING: Bounds = (36, RAIL_TOP + 6, 620, 24);
+const GAME_CLIENT: Bounds = (448, RAIL_TOP + 6, WIDTH - 20 - 448, 24);
 
 const PLAINTEXT_NOTE: &str = "密码以明文保存在本机，请勿在公共电脑使用，也不要分享客户端目录。";
 
@@ -925,8 +932,9 @@ impl MainWindow<'_> {
             unsafe { SetWindowSubclass(edit, Some(news_proc), 1, 0) };
         }
 
-        let bounds = (36, RAIL_TOP + 6, 620, 24);
-        ui.control("STATIC", "", SS_OWNERDRAW, Look::Status, ID_STATUS, bounds);
+        ui.control("STATIC", "", SS_OWNERDRAW, Look::Status, ID_STATUS, STATUS);
+        let (look, id) = (Look::RailNote, ID_GAME_CLIENT);
+        ui.control("STATIC", "", SS_OWNERDRAW, look, id, GAME_CLIENT);
         let bounds = (WIDTH - 88, RAIL_TOP + 6, 76, 24);
         ui.button(ID_CANCEL_UPDATE, "取消更新", Look::LinkOnRail, bounds);
         show(ui.parent, ID_CANCEL_UPDATE, false);
@@ -960,6 +968,10 @@ impl MainWindow<'_> {
             self.start_update(hwnd);
         } else {
             self.status(hwnd, skin::BRONZE, "请登录");
+            let (config, dir) = (self.config.clone(), self.client_dir.clone());
+            spawn(hwnd, move |ui| {
+                ui.post(Event::GameClient(inspect_game(&config, &dir)))
+            });
         }
     }
 
@@ -1114,7 +1126,11 @@ impl MainWindow<'_> {
             Busy::Update => "更新中…",
         };
         set_text(hwnd, ID_OK, submit);
-        show(hwnd, ID_CANCEL_UPDATE, busy == Busy::Update);
+        let updating = busy == Busy::Update;
+        let bounds = if updating { STATUS_UPDATING } else { STATUS };
+        show(hwnd, ID_GAME_CLIENT, !updating);
+        place(&self.ui().skin, hwnd, ID_STATUS, bounds);
+        show(hwnd, ID_CANCEL_UPDATE, updating);
         if busy == Busy::Idle && self.view.get() == View::Login {
             // Windows drops the keyboard focus when the focused control is disabled.
             self.focus_login(hwnd);
@@ -1241,8 +1257,8 @@ impl MainWindow<'_> {
         self.permille.set(Some(0));
         self.status(hwnd, skin::GOLD, "正在检查更新…");
 
-        let (client, dir) = (self.client.clone(), self.client_dir.clone());
-        let enabled = self.config.hot_update_enabled;
+        let (client, config) = (self.client.clone(), self.config.clone());
+        let dir = self.client_dir.clone();
         spawn(hwnd, move |ui| {
             let mut last: Option<(UpdatePhase, Instant)> = None;
             let mut report = |p: UpdateProgress| {
@@ -1254,8 +1270,12 @@ impl MainWindow<'_> {
                     ui.post(Event::UpdateProgress(id, p));
                 }
             };
-            let result = client.hot_update(enabled, &dir, &cancel, &mut report);
+            let result = client.hot_update(config.hot_update_enabled, &dir, &cancel, &mut report);
+            // The update may replace the executable, which Windows can refuse while it is being
+            // read: look at it only now, and before another update may start.
+            let game = inspect_game(&config, &dir);
             running.store(false, Ordering::Release);
+            ui.post(Event::GameClient(game));
             ui.post(Event::UpdateDone(id, result));
         });
     }
@@ -1496,6 +1516,11 @@ impl MainWindow<'_> {
     }
 }
 
+fn inspect_game(config: &LauncherConfig, dir: &Path) -> Option<Compatibility> {
+    let executable = launch::find_game(config, dir).ok()?;
+    Compatibility::of_file(&executable).ok()
+}
+
 /// Subclass procedure of the announcement: its parent draws the scroll position.
 unsafe extern "system" fn news_proc(
     hwnd: HWND,
@@ -1640,6 +1665,11 @@ impl Window for MainWindow<'_> {
                 };
                 self.stage.replace(self.ui().skin.stage(picture));
                 self.invalidate(hwnd, (0, 0, skin::STAGE.0, skin::STAGE.1));
+            }
+            Event::GameClient(compatibility) => {
+                let note = compatibility.map_or("", Compatibility::describe);
+                set_text(hwnd, ID_GAME_CLIENT, note);
+                unsafe { InvalidateRect(item(hwnd, ID_GAME_CLIENT), null(), 0) };
             }
             Event::Login(result) => self.login_finished(hwnd, result),
             Event::Account(result) => self.account_finished(hwnd, result),

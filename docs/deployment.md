@@ -153,6 +153,9 @@ docker compose --env-file .env \
 ### 3.3 `DNF.exe` 版本提示
 登录器会在主界面底部提示当前 `DNF.exe` 是候选推荐、未测试还是已知有兼容问题的版本。该检查只作提示，不拦截登录；各版本的哈希与说明见 [游戏客户端兼容性](./client-compatibility.md)。
 
+### 3.4 Mac 玩家
+客户端可以通过 CrossOver 在 Mac 上运行，打包时必须填写 `game_host`。安装步骤与已知限制见 [在 Mac 上玩](./mac-crossover.md)。
+
 ---
 
 ## 4. CDK 礼包兑换

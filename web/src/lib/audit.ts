@@ -19,6 +19,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "pvf.export_encrypted": "导出加密 PVF",
   "channel.restart": "重启游戏频道",
   "launcher.config": "保存登录器配置",
+  "launcher.background": "更换登录器背景",
   "launcher.build": "生成登录器安装包",
   "rsa.import": "导入 RSA 密钥",
   "rsa.regenerate": "重新生成 RSA 密钥",

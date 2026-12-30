@@ -500,6 +500,21 @@ export async function saveLauncherConfig({
   await requestJson("/ops/launcher/config", { method: "PUT", json: config });
 }
 
+/** SHA-256 of the custom launcher background, or "" for the built-in one. */
+export async function getLauncherBackground(signal?: AbortSignal): Promise<string> {
+  return str(obj(await requestJson("/gateway/config", { signal, anonymous: true })), "background_sha256");
+}
+
+export const launcherBackgroundUrl = (sha256: string): string => buildUrl("/gateway/background", { v: sha256 });
+
+export async function setLauncherBackground(image: Blob): Promise<void> {
+  await requestJson("/ops/launcher/background", { method: "PUT", blob: image });
+}
+
+export async function resetLauncherBackground(): Promise<void> {
+  await requestJson("/ops/launcher/background", { method: "DELETE" });
+}
+
 export async function buildLauncher(body: LauncherBuildRequest): Promise<DownloadedFile> {
   const res = await send("/ops/launcher/build", {
     method: "POST",

@@ -136,8 +136,10 @@ docker compose --env-file .env \
 - `<自定义登录器名>.exe`（默认 `aradgate-launcher.exe`，位于客户端根目录）
 - `aradgate/launcher.json`（网关地址、游戏服地址、公告与运行参数）
 - `aradgate/aradgate_assist.ini` 与 `aradgate/assist_x86.dll`（启用内辅、PVF 透明加密或「免改 hosts 游戏服重定向」时自动附带）
+- `aradgate/background.img`（仅在后台设置了自定义登录器背景时附带）
 
 特性说明：
+- **自定义登录器背景**：在后台「登录器与密钥 → 登录器背景」选一张 JPG / PNG / WebP，拖动和缩放后点「应用背景」。登录器每次打开都会向网关核对背景，有变化就下载并缓存到 `aradgate/background.img`，所以**不需要重新打包分发**；点「恢复内置背景」后同样自动换回。旧版登录器没有这个功能，需要重新分发一次。用脚本上传时调用 `PUT /api/v1/ops/launcher/background`，请求体直接放图片（JPEG 或 PNG，不超过 3 MiB，推荐 1040×968）。
 - **玩家免改 `hosts`（内置进程级域名重定向）**：在后台「登录器打包」填写 **游戏服地址（`game_host`）**（可填域名如 `game.example.com` 或 IPv4，也可一键填入网关主机名）。开源 `ijl15.dll` 在 `DNF.exe` 进程内通过标准 Winsock IAT Hook 把 `start.dnf.tw` 透明重定向到 `game_host`，**不碰系统 `hosts` 文件、无需管理员权限、不触发杀软误报**，动态 DDNS 域名同样实时生效。
 - **默认不暴露 `publickey.pem`**：登录器首次登录时自动从网关静默拉取并写入隐藏属性 `publickey.pem`（如离线分发需要，可在打包页手动勾选「包含 publickey.pem」）。
 - **自动无损接管 `ijl15.dll`**：无需玩家手工重命名文件。启动游戏前，登录器会自动检测客户端原有的官方 Intel `ijl15.dll` 并备份为 `ijl15_orig.dll`，再部署代理 `ijl15.dll`；若关闭内辅且未开启 PVF 加密或免改 hosts，会自动从 `ijl15_orig.dll` 无损还原。

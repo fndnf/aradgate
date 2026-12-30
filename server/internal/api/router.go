@@ -94,7 +94,11 @@ func newServer(cfg config.Config, now func() time.Time) (_ *Server, err error) {
 	s.gm.SetOnlineRewardHook(s.recordOnlineRewardRun())
 	s.cdk = cdk.NewService(s.store, s.gateway, s.gm, now)
 	s.channel = ops.NewChannel(cfg, s.game)
-	s.launcher = launcher.NewService(s.store, cfg.ClientBinsDir, cfg.PublicURL, func() string { return keys.Info().PublicKey })
+	backgrounds, err := launcher.OpenBackgroundStore(cfg.DataDir)
+	if err != nil {
+		return nil, fmt.Errorf("open launcher background: %w", err)
+	}
+	s.launcher = launcher.NewService(s.store, backgrounds, cfg.ClientBinsDir, cfg.PublicURL, func() string { return keys.Info().PublicKey })
 
 	if s.bots, err = s.newBots(); err != nil {
 		return nil, fmt.Errorf("start bot engine: %w", err)
@@ -170,6 +174,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 	public("GET /api/v1/gateway/config", s.gatewayConfig)
 	public("GET /api/v1/gateway/publickey", s.gatewayPublicKey)
+	public("GET /api/v1/gateway/background", s.gatewayBackground)
 	public("POST /api/v1/gateway/register", s.gatewayRegister)
 	public("POST /api/v1/gateway/login", s.gatewayLogin)
 	public("POST /api/v1/gateway/password", s.gatewayPassword)
@@ -195,6 +200,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	scoped("GET /api/v1/ops/channel/logs", s.channelLogs, auth.ScopeOpsChannel)
 	scoped("GET /api/v1/ops/launcher/config", s.launcherConfig, auth.ScopeOpsLauncher)
 	scoped("PUT /api/v1/ops/launcher/config", s.launcherConfigUpdate, auth.ScopeOpsLauncher)
+	scoped("PUT /api/v1/ops/launcher/background", s.launcherBackgroundUpdate, auth.ScopeOpsLauncher)
+	scoped("DELETE /api/v1/ops/launcher/background", s.launcherBackgroundReset, auth.ScopeOpsLauncher)
 	scoped("POST /api/v1/ops/launcher/build", s.launcherBuild, auth.ScopeOpsLauncher)
 
 	scoped("GET /api/v1/audit/logs", s.auditList, auth.ScopeGMRead, auth.ScopeAuditManage)

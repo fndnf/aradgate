@@ -3,6 +3,7 @@ use std::{env, path::PathBuf, process::Command};
 fn main() {
     println!("cargo:rerun-if-changed=resources/launcher.rc");
     println!("cargo:rerun-if-changed=resources/launcher.manifest");
+    println!("cargo:rerun-if-changed=resources/launcher.ico");
     println!("cargo:rerun-if-env-changed=ARADGATE_REQUIRE_RESOURCES");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {

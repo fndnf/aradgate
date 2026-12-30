@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"encoding/hex"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/aradgate/aradgate/internal/apperr"
 	"github.com/aradgate/aradgate/internal/gateway"
@@ -27,7 +29,7 @@ func (s *Server) gatewayConfig(w http.ResponseWriter, r *http.Request) error {
 		"assist_enabled": c.IncludeAssist, "assist_defaults": c.AssistDefaults,
 		"publickey_fingerprint": s.gateway.Keys().Info().Fingerprint, "version": Version,
 		"pvf_protection": c.PVFProtection, "pvf_expected_sha256": pvfHash, "pvf_expected_size": pvfSize,
-		"cdk_enabled": true,
+		"cdk_enabled": true, "background_sha256": s.launcher.Backgrounds().Get().SHA256,
 	})
 }
 
@@ -36,6 +38,18 @@ func (s *Server) gatewayPublicKey(w http.ResponseWriter, _ *http.Request) error 
 	w.Header().Set("Content-Disposition", `attachment; filename="publickey.pem"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, s.gateway.Keys().Info().PublicKey)
+	return nil
+}
+
+func (s *Server) gatewayBackground(w http.ResponseWriter, r *http.Request) error {
+	b := s.launcher.Backgrounds().Get()
+	if b.SHA256 == "" {
+		return apperr.New(http.StatusNotFound, "BACKGROUND_NOT_SET", "no custom launcher background is set")
+	}
+	w.Header().Set("Content-Type", b.ContentType)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", `"`+b.SHA256+`"`)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b.Data))
 	return nil
 }
 

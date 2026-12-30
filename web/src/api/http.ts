@@ -65,6 +65,7 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined>;
   json?: unknown;
   form?: FormData;
+  blob?: Blob;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   anonymous?: boolean;
@@ -81,7 +82,7 @@ export function buildUrl(path: string, query?: RequestOptions["query"]): string 
 
 export async function send(path: string, opts: RequestOptions = {}): Promise<Response> {
   const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
-  let body: BodyInit | undefined = opts.form;
+  let body: BodyInit | undefined = opts.form ?? opts.blob;
   if (opts.json !== undefined) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.json);

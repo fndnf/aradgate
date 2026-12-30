@@ -75,6 +75,7 @@ GAME_DATA_DIR=/path/to/game/data docker compose -f docker/docker-compose.yml up 
 ## 文档索引
 
 - 部署与使用指南：[docs/deployment.md](./docs/deployment.md)
+- 游戏客户端兼容性：[docs/client-compatibility.md](./docs/client-compatibility.md)
 - 系统技术架构：[docs/architecture.md](./docs/architecture.md)
 - OpenAPI 3.1 接口契约：[docs/openapi.yaml](./docs/openapi.yaml)
 - AI Agent Skill：[skills/aradgate/SKILL.md](./skills/aradgate/SKILL.md)

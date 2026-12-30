@@ -17,6 +17,8 @@ if(WIN32)
         src/iat_hook.c
         src/memory_patch.c
         src/pvf_crypto.c
+        src/wine_compat.c
+        src/wine_present.c
         ijl15.def
     )
     target_compile_options(ijl15 PRIVATE -Wall -Wextra -Werror)

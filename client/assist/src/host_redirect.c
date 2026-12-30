@@ -73,8 +73,21 @@ typedef int(__stdcall *fn_getaddrinfo)(const char *, const char *, const void *,
 static char g_target_host[ARADGATE_GAME_HOST_SIZE];
 static int g_hooked;
 static LONG volatile g_used;
+static ULONG_PTR find_export(const char *name);
 static fn_gethostbyname g_gethostbyname;
 static fn_getaddrinfo g_getaddrinfo;
+
+/* DNF.exe looks the server up while no WSAStartup() is in effect. On Windows some system
+ * component keeps Winsock running; under Wine nothing does and the lookup fails. */
+static void keep_winsock_running(void) {
+    typedef int(__stdcall * fn_startup)(WORD, void *);
+    static LONG volatile started;
+    static ULONG_PTR data[128]; /* WSADATA */
+    fn_startup startup;
+    if (InterlockedExchange(&started, 1)) return;
+    startup = (fn_startup)find_export("WSAStartup");
+    if (startup) startup(0x0202, data);
+}
 
 static const char *redirect(const char *name) {
     const char *result = aradgate_host_rewrite(name, g_target_host);
@@ -83,11 +96,13 @@ static const char *redirect(const char *name) {
 }
 
 static void *__stdcall hook_gethostbyname(const char *name) {
+    keep_winsock_running();
     return g_gethostbyname(redirect(name));
 }
 
 static int __stdcall hook_getaddrinfo(const char *node, const char *service, const void *hints,
                                       void **res) {
+    keep_winsock_running();
     return g_getaddrinfo(redirect(node), service, hints, res);
 }
 
